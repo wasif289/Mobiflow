@@ -4,7 +4,21 @@ import { useSession } from '@/lib/session';
 
 export default function SubscriptionBanner() {
   const sub = useSession((s) => s.user?.subscription);
+  const impersonated = useSession((s) => s.user?.impersonated);
+  const signOut = useSession((s) => s.signOut);
   const canPay = ['owner', 'admin'].includes(useSession((s) => s.user?.role) ?? '');
+  if (impersonated) {
+    // The super admin opened this shop for support: make it impossible to miss, and easy to leave.
+    return (
+      <div role="status" className="no-print flex flex-wrap items-center gap-2 bg-primary px-4 py-2 text-sm text-white">
+        <b>Support view:</b> you opened this shop from the super admin panel. Everything you do here is done as the shop owner.
+        <button className="ml-auto rounded-md bg-white/20 px-3 py-1 font-semibold hover:bg-white/30" onClick={async () => {
+          await fetch('/api/proxy/auth/logout', { method: 'POST', headers: { 'X-Requested-With': 'mobiflow', 'X-Tenant': useSession.getState().tenant } }).catch(() => {});
+          signOut(); window.location.href = '/platform';
+        }}>Leave this shop</button>
+      </div>
+    );
+  }
   if (!sub) return null;
   const d = sub.days_left;
   const msg = sub.status === 'suspended' ? 'Your account is suspended: you can view data but not make changes.'

@@ -36,10 +36,15 @@ async function handler(req: NextRequest, ctx: { params: Promise<{ path: string[]
     return fail(502, 'UPSTREAM_DOWN', 'Cannot reach the server. Please try again.');
   }
 
-  if (ISSUES_TOKEN.includes(target) && upstream.ok) {
+  // "Open as this shop" from the super admin panel: the answer carries a short shop sign-in.
+  const impersonating = /^platform\/tenants\/\d+\/impersonate$/.test(target);
+  if ((ISSUES_TOKEN.includes(target) || impersonating) && upstream.ok) {
     const { token: issued, ...rest } = await upstream.json();
     const res = NextResponse.json(rest, { status: upstream.status });
-    res.cookies.set(cookie, issued, { httpOnly: true, secure: SECURE, sameSite: 'lax', path: '/', maxAge: MAX_AGE });
+    // a two-step sign-in answers first without a token (it asks for the code)
+    if (issued) {
+      res.cookies.set(impersonating ? 'mf_session' : cookie, issued, { httpOnly: true, secure: SECURE, sameSite: 'lax', path: '/', maxAge: impersonating ? 60 * 60 * 2 : MAX_AGE });
+    }
     return res;
   }
 

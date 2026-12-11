@@ -11,6 +11,16 @@ final class StripeGateway implements PaymentGateway
 {
     public function __construct(private readonly string $secret, private readonly string $webhookSecret) {}
 
+    /** True when Stripe accepts the secret key. */
+    public function test(): bool
+    {
+        try {
+            return Http::withToken($this->secret)->timeout(15)->get('https://api.stripe.com/v1/balance')->successful();
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
     public function name(): string
     {
         return 'stripe';
@@ -51,5 +61,15 @@ final class StripeGateway implements PaymentGateway
             'paid' => ($e['type'] ?? '') === 'checkout.session.completed' && ($obj['payment_status'] ?? '') === 'paid',
             'session_id' => $obj['id'] ?? null,
         ];
+    }
+
+    public function confirm(string $reference): ?bool
+    {
+        $res = Http::withToken($this->secret)->timeout(15)->get('https://api.stripe.com/v1/checkout/sessions/' . rawurlencode($reference));
+        if (! $res->successful()) {
+            return null;
+        }
+
+        return $res->json('payment_status') === 'paid' ? true : ($res->json('status') === 'expired' ? false : null);
     }
 }

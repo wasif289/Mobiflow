@@ -6,7 +6,7 @@ import { useSession } from '@/lib/session';
 
 type Meta = { modules: Record<string, string[]>; presets: Record<string, string[]> };
 type Br = { id: number; name: string; is_active: boolean };
-type Form = { name: string; username: string; password: string; role: string; is_active: boolean; branch_ids: number[]; permissions: string[] };
+type Form = { name: string; username: string; email: string | null; password: string; role: string; is_active: boolean; branch_ids: number[]; permissions: string[] };
 const ACTIONS = ['view', 'create', 'manage', 'delete'];
 const flip = <T,>(l: T[], v: T) => (l.includes(v) ? l.filter((x) => x !== v) : [...l, v]);
 
@@ -14,7 +14,7 @@ export default function UserModal({ id, onClose, onSaved }: { id: number | null;
   const isOwner = useSession((s) => s.user?.role) === 'owner';
   const [meta, setMeta] = useState<Meta | null>(null);
   const [branches, setBranches] = useState<Br[]>([]);
-  const [f, setF] = useState<Form>({ name: '', username: '', password: '', role: 'staff', is_active: true, branch_ids: [], permissions: [] });
+  const [f, setF] = useState<Form>({ name: '', username: '', email: '', password: '', role: 'staff', is_active: true, branch_ids: [], permissions: [] });
   const [err, setErr] = useState<ApiError | string | null>(null);
   const [busy, setBusy] = useState(false);
   const ownerRow = f.role === 'owner';
@@ -27,7 +27,7 @@ export default function UserModal({ id, onClose, onSaved }: { id: number | null;
 
   async function save(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr(null);
-    const body = { name: f.name, ...(id ? {} : { username: f.username }), ...(f.password ? { password: f.password } : {}),
+    const body = { name: f.name, email: f.email?.trim() || null, ...(id ? {} : { username: f.username }), ...(f.password ? { password: f.password } : {}),
       ...(ownerRow ? {} : { role: f.role, is_active: f.is_active }), branch_ids: f.branch_ids, permissions: f.permissions };
     try { await api(id ? `/admin/users/${id}` : '/admin/users', { method: id ? 'PUT' : 'POST', body: JSON.stringify(body) }); onSaved(); }
     catch (x) { setErr(x instanceof ApiError ? x : 'Could not save.'); } finally { setBusy(false); }
@@ -45,6 +45,8 @@ export default function UserModal({ id, onClose, onSaved }: { id: number | null;
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-sm">Full name<input className={ctl} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /><Err k="name" /></label>
           <label className="text-sm">Username<input className={ctl} value={f.username} disabled={!!id} onChange={(e) => setF({ ...f, username: e.target.value })} required /><Err k="username" /></label>
+          <label className="text-sm sm:col-span-2">Email <span className="text-muted">(optional: they can sign in with email or username)</span>
+            <input type="email" className={ctl} value={f.email ?? ''} onChange={(e) => setF({ ...f, email: e.target.value })} autoComplete="off" /><Err k="email" /></label>
           <label className="text-sm">{id ? 'New password (leave blank to keep)' : 'Password (8+ characters)'}
             <input type="password" className={ctl} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required={!id} autoComplete="new-password" /><Err k="password" /></label>
           <label className="text-sm">Role

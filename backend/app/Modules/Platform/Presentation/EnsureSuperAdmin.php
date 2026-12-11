@@ -12,7 +12,9 @@ final class EnsureSuperAdmin
 {
     public function handle(Request $request, Closure $next)
     {
-        $request->user() instanceof SuperAdmin || throw new AppException(403, 'FORBIDDEN', 'Platform administrators only.');
+        $a = $request->user();
+        $a instanceof SuperAdmin || throw new AppException(403, 'FORBIDDEN', 'Platform administrators only.');
+        $a->is_active || throw new AppException(403, 'ADMIN_DISABLED', 'This admin account is switched off.');
         return $next($request);
     }
 }

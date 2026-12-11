@@ -1,8 +1,10 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
+import { useSession, type User } from '@/lib/session';
 
 type S = { name: string; phone: string | null; address: string | null; footer: string | null;
+  country: string; currency: string; timezone: string; options: { countries: { code: string; name: string }[]; currencies: string[] };
   plan: { name: string; status: string; trial_ends_at: string | null; max_users: number | null; max_branches: number | null; users: number; branches: number } };
 
 export default function SettingsTab() {
@@ -12,7 +14,12 @@ export default function SettingsTab() {
 
   async function save(e: React.FormEvent) {
     e.preventDefault(); if (!s) return; setBusy(true); setErr(null); setMsg(null);
-    try { setS(await api<S>('/admin/settings', { method: 'PUT', body: JSON.stringify({ name: s.name, phone: s.phone, address: s.address, footer: s.footer }) })); setMsg('Settings saved.'); }
+    try {
+      setS(await api<S>('/admin/settings', { method: 'PUT', body: JSON.stringify({ name: s.name, phone: s.phone, address: s.address, footer: s.footer, country: s.country, currency: s.currency, timezone: s.timezone }) }));
+      // the new currency shows everywhere straight away
+      api<{ user: User }>('/auth/me').then((r) => useSession.getState().setUser(r.user)).catch(() => {});
+      setMsg('Settings saved.');
+    }
     catch (x) { setErr(x instanceof ApiError ? x : 'Could not save.'); } finally { setBusy(false); }
   }
   const ctl = 'h-9 w-full rounded-lg border border-border bg-bg px-3 text-sm outline-none focus:border-primary';
@@ -34,6 +41,17 @@ export default function SettingsTab() {
           <label className="text-sm">Phone<input className={ctl} value={s.phone ?? ''} onChange={(e) => setS({ ...s, phone: e.target.value })} /></label>
           <label className="text-sm">Address<input className={ctl} value={s.address ?? ''} onChange={(e) => setS({ ...s, address: e.target.value })} /></label>
           <label className="text-sm">Receipt footer<input className={ctl} value={s.footer ?? ''} onChange={(e) => setS({ ...s, footer: e.target.value })} placeholder="e.g. No return after 7 days" /></label>
+          <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-3">
+            <label className="text-sm">Country
+              <select className={ctl} value={s.country} onChange={(e) => setS({ ...s, country: e.target.value })}>{s.options.countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select></label>
+            <label className="text-sm">Currency of your sales
+              <select className={ctl} value={s.currency} onChange={(e) => setS({ ...s, currency: e.target.value })}>{s.options.currencies.map((c) => <option key={c}>{c}</option>)}</select></label>
+            <label className="text-sm">Time zone
+              <select className={ctl} value={s.timezone} onChange={(e) => setS({ ...s, timezone: e.target.value })}>
+                {(typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [s.timezone]).concat(s.timezone).filter((z, i, a) => a.indexOf(z) === i).map((z) => <option key={z}>{z}</option>)}
+              </select></label>
+            <p className="text-xs text-muted sm:col-span-3">Currency is what your receipts, sales and khata show. Time zone decides when your “today” starts. Changing the currency only changes the label; amounts are not converted.</p>
+          </div>
           <div><button disabled={busy} className="h-9 rounded-lg bg-primary px-5 text-sm font-semibold text-white disabled:opacity-60">{busy ? 'Saving…' : 'Save settings'}</button></div>
         </form></>)}
     </div>

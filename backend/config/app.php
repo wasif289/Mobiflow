@@ -66,6 +66,10 @@ return [
     */
 
     'timezone' => 'UTC',
+    // What ShopClock puts back after a shop's request (shops run in their own time zone).
+    'default_timezone' => 'UTC',
+    // Time zone for new shops when none is chosen (tests set UTC).
+    'shop_default_timezone' => env('SHOP_DEFAULT_TIMEZONE'),
 
     /*
     |--------------------------------------------------------------------------

@@ -1,3 +1,5 @@
+import { cur } from '@/lib/format';
+import { useSession } from '@/lib/session';
 import { amountInWords } from '@/lib/words';
 
 export type Shop = { name: string; phone: string | null; address: string | null; footer: string | null };
@@ -27,7 +29,7 @@ function describe(d: SlipData) {
     title: pay ? 'Payment Voucher' : 'Receipt Voucher', accent: pay ? '#b91c1c' : '#047857', soft: pay ? '#fee2e2' : '#d1fae5', stamp: pay ? 'PAID' : 'RECEIVED',
     who: pay ? 'Paid to' : 'Received from', whoValue: d.party ?? '—', phone: d.phone,
     sign: pay ? ['Prepared by', 'Authorised by', 'Received by (supplier)'] : ['Prepared by', 'Authorised by', 'Paid by (customer)'],
-    balanceLabel: bal === null ? null : bal === 0 ? 'Account settled' : `${side}: Rs. ${money(Math.abs(bal))}`,
+    balanceLabel: bal === null ? null : bal === 0 ? 'Account settled' : `${side}: ${cur()} ${money(Math.abs(bal))}`,
   };
 }
 
@@ -82,9 +84,9 @@ function A4({ d, shop }: { d: SlipData; shop: Shop }) {
         <div style={{ ...exact, marginTop: 18, display: 'flex', alignItems: 'center', gap: 18, border: `1.5px solid ${v.accent}`, background: v.soft, borderRadius: 12, padding: '16px 20px' }}>
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1.3, color: v.accent, textTransform: 'uppercase' }}>Amount</div>
-            <div style={{ fontSize: 13, color: '#334155', marginTop: 6, fontStyle: 'italic', lineHeight: 1.45 }}>{amountInWords(d.amount)}</div>
+            <div style={{ fontSize: 13, color: '#334155', marginTop: 6, fontStyle: 'italic', lineHeight: 1.45 }}>{amountInWords(d.amount, useSession.getState().user?.shop?.currency)}</div>
           </div>
-          <div style={{ fontSize: 34, fontWeight: 900, color: v.accent, whiteSpace: 'nowrap', letterSpacing: 0.3 }}>Rs. {money(d.amount)}</div>
+          <div style={{ fontSize: 34, fontWeight: 900, color: v.accent, whiteSpace: 'nowrap', letterSpacing: 0.3 }}>{cur()} {money(d.amount)}</div>
         </div>
 
         {/* the bill this voucher settled */}
@@ -94,8 +96,8 @@ function A4({ d, shop }: { d: SlipData; shop: Shop }) {
               {['Against bill', 'Bill date', 'Bill total', 'Paid so far', 'Remaining'].map((h, i) => <th key={h} style={{ padding: '8px 12px', textAlign: i > 1 ? 'right' : 'left', fontWeight: 600, fontSize: 11, letterSpacing: 0.5 }}>{h}</th>)}</tr></thead>
             <tbody><tr style={{ borderBottom: '1px solid #e2e8f0' }}>
               <td style={{ padding: '9px 12px', fontWeight: 700 }}>{d.bill.invoice_no}</td><td style={{ padding: '9px 12px' }}>{dmy(d.bill.date)}</td>
-              <td style={{ padding: '9px 12px', textAlign: 'right' }}>Rs. {money(d.bill.total)}</td><td style={{ padding: '9px 12px', textAlign: 'right' }}>Rs. {money(d.bill.paid)}</td>
-              <td style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 700, color: Number(d.bill.due) > 0 ? v.accent : '#047857' }}>{Number(d.bill.due) > 0 ? `Rs. ${money(d.bill.due)}` : 'Fully paid'}</td></tr></tbody>
+              <td style={{ padding: '9px 12px', textAlign: 'right' }}>{cur()} {money(d.bill.total)}</td><td style={{ padding: '9px 12px', textAlign: 'right' }}>{cur()} {money(d.bill.paid)}</td>
+              <td style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 700, color: Number(d.bill.due) > 0 ? v.accent : '#047857' }}>{Number(d.bill.due) > 0 ? `${cur()} ${money(d.bill.due)}` : 'Fully paid'}</td></tr></tbody>
           </table>)}
 
         {v.balanceLabel && <div style={{ marginTop: 14, fontSize: 13, color: '#334155' }}>Account balance after this voucher: <b>{v.balanceLabel}</b></div>}
@@ -141,13 +143,13 @@ function Thermal({ d, shop }: { d: SlipData; shop: Shop }) {
       </div>
       <div style={{ border: '2px solid #000', borderRadius: 4, textAlign: 'center', padding: '6px 4px', margin: '8px 0 4px' }}>
         <div style={{ fontSize: 9.5, letterSpacing: 2, fontWeight: 700 }}>AMOUNT</div>
-        <div style={{ fontSize: 24, fontWeight: 900, lineHeight: 1.2 }}>Rs. {money(d.amount)}</div>
+        <div style={{ fontSize: 24, fontWeight: 900, lineHeight: 1.2 }}>{cur()} {money(d.amount)}</div>
       </div>
-      <div style={{ fontSize: 10, fontStyle: 'italic', textAlign: 'center', lineHeight: 1.35 }}>{amountInWords(d.amount)}</div>
+      <div style={{ fontSize: 10, fontStyle: 'italic', textAlign: 'center', lineHeight: 1.35 }}>{amountInWords(d.amount, useSession.getState().user?.shop?.currency)}</div>
       {d.kind === 'party' && d.bill && (<>
         <div style={rule} />
-        <Row k="Against bill" val={d.bill.invoice_no} bold /><Row k="Bill total" val={`Rs. ${money(d.bill.total)}`} />
-        <Row k="Paid so far" val={`Rs. ${money(d.bill.paid)}`} /><Row k="Remaining" val={Number(d.bill.due) > 0 ? `Rs. ${money(d.bill.due)}` : 'Fully paid'} bold />
+        <Row k="Against bill" val={d.bill.invoice_no} bold /><Row k="Bill total" val={`${cur()} ${money(d.bill.total)}`} />
+        <Row k="Paid so far" val={`${cur()} ${money(d.bill.paid)}`} /><Row k="Remaining" val={Number(d.bill.due) > 0 ? `${cur()} ${money(d.bill.due)}` : 'Fully paid'} bold />
       </>)}
       {v.balanceLabel && (<><div style={rule} /><div style={{ fontSize: 11, textAlign: 'center', fontWeight: 700 }}>{v.balanceLabel}</div></>)}
       {d.notes && <div style={{ fontSize: 10.5, marginTop: 6 }}>Note: {d.notes}</div>}

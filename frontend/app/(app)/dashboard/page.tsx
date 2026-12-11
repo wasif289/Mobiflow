@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api';
 import { useCan } from '@/lib/can';
 import { rangeFor } from '@/lib/dates';
-import { n } from '@/lib/format';
+import { cur, n } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
 
@@ -44,7 +44,7 @@ export default function Dashboard() {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const loading = !d && !error;
-  const rs = (v?: string) => (v === undefined ? '—' : 'Rs ' + n(v));
+  const rs = (v?: string) => (v === undefined ? '—' : cur() + ' ' + n(v));
   const chart = useMemo(() => (d?.trend ?? []).map((t) => ({ label: new Date(t.date).toLocaleDateString('en-PK', { day: 'numeric', month: 'short' }), sales: Number(t.sales), profit: t.profit === undefined ? undefined : Number(t.profit) })), [d]);
   const stats: { label: string; value: string; icon: LucideIcon; tone: string }[] = [
     { label: 'Sales', value: rs(d?.sales), icon: Receipt, tone: 'text-primary' },
@@ -80,7 +80,7 @@ export default function Dashboard() {
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                   <XAxis dataKey="label" tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} width={52} tickFormatter={(v: number) => (v >= 1000 ? `${Math.round(v / 1000)}k` : String(v))} />
-                  <Tooltip contentStyle={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 10, fontSize: 12 }} formatter={(v) => 'Rs ' + n(String(v))} />
+                  <Tooltip contentStyle={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 10, fontSize: 12 }} formatter={(v) => cur() + ' ' + n(String(v))} />
                   <Area type="monotone" dataKey="sales" name="Sales" stroke="var(--primary)" strokeWidth={2} fill="url(#gs)" />
                   {d?.profit !== undefined && <Area type="monotone" dataKey="profit" name="Profit" stroke="var(--success)" strokeWidth={2} fill="none" />}
                 </AreaChart>

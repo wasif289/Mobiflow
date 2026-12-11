@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Identity\Presentation;
 
+use App\Modules\Identity\Application\LoginDirectory;
+use App\Modules\Tenancy\Domain\Locales;
 use App\Modules\Identity\Domain\Permissions;
 use App\Modules\Identity\Infrastructure\Models\{Branch, User};
 use App\Shared\Exceptions\AppException;
@@ -30,13 +32,13 @@ final class AdminController
             ->when($r->query('role'), fn ($q, $v) => $q->where('u.role', $v))
             ->when($r->query('status') === 'active', fn ($q) => $q->where('u.is_active', true))
             ->when($r->query('status') === 'inactive', fn ($q) => $q->where('u.is_active', false))
-            ->when(trim((string) $r->query('q')), fn ($q, $s) => $q->where(fn ($w) => $w->where('u.name', 'ilike', L::like($s))->orWhere('u.username', 'ilike', L::like($s))))
-            ->selectRaw("u.id, u.name, u.username, u.role, u.is_active, u.last_login_at,
+            ->when(trim((string) $r->query('q')), fn ($q, $s) => $q->where(fn ($w) => $w->where('u.name', 'ilike', L::like($s))->orWhere('u.username', 'ilike', L::like($s))->orWhere('u.email', 'ilike', L::like($s))))
+            ->selectRaw("u.id, u.name, u.username, u.email, u.role, u.is_active, u.last_login_at,
                 (select string_agg(b.name, ', ' order by b.name) from branch_user bu join branches b on b.id = bu.branch_id where bu.user_id = u.id) as branches");
 
         return L::make($base, $r, ['name' => 'u.name', 'username' => 'u.username', 'role' => 'u.role', 'login' => 'u.last_login_at'], 'name',
             'count(*) c, count(*) filter (where is_active) a',
-            fn ($x) => ['id' => $x->id, 'name' => $x->name, 'username' => $x->username, 'role' => $x->role, 'branches' => $x->branches,
+            fn ($x) => ['id' => $x->id, 'name' => $x->name, 'username' => $x->username, 'email' => $x->email, 'role' => $x->role, 'branches' => $x->branches,
                 'active' => (bool) $x->is_active, 'last_login' => $x->last_login_at],
             fn ($t) => ['count' => (int) $t->c, 'active' => (int) $t->a], 'users');
     }
@@ -49,7 +51,9 @@ final class AdminController
     public function storeUser(Request $r): JsonResponse
     {
         $this->limit('users', 'max_users', User::count());
+        $r->merge(['email' => LoginDirectory::normalize($r->input('email'))]);
         $d = $r->validate([
+            'email' => ['nullable', 'email', 'max:150', fn ($a, $v, $fail) => LoginDirectory::emailTaken($v) && $fail('This email is already used by another account.')],
             'name' => 'required|string|max:100',
             'username' => ['required', 'alpha_dash:ascii', 'max:50', Rule::unique('users', 'username')->where('tenant_id', $this->ctx->tenantId())],
             'password' => ['required', Password::min(8)],
@@ -61,7 +65,7 @@ final class AdminController
         $branches = $this->branchIds($d['branch_ids'] ?? []);
 
         $user = DB::transaction(function () use ($d, $branches) {
-            $u = User::create(['name' => $d['name'], 'username' => $d['username'], 'password' => $d['password'], 'role' => $d['role'],
+            $u = User::create(['name' => $d['name'], 'username' => $d['username'], 'email' => $d['email'] ?? null, 'password' => $d['password'], 'role' => $d['role'],
                 'permissions' => $d['role'] === 'staff' ? array_values(array_unique($d['permissions'] ?? [])) : []]);
             $u->branches()->sync($this->pivot($branches));
             return $u;
@@ -72,7 +76,9 @@ final class AdminController
     public function updateUser(Request $r, int $id): JsonResponse
     {
         $u = User::findOrFail($id);
+        $r->has('email') && $r->merge(['email' => LoginDirectory::normalize($r->input('email'))]);
         $d = $r->validate([
+            'email' => ['sometimes', 'nullable', 'email', 'max:150', fn ($a, $v, $fail) => LoginDirectory::emailTaken($v, $u->id) && $fail('This email is already used by another account.')],
             'name' => 'sometimes|string|max:100', 'role' => 'sometimes|in:admin,staff', 'is_active' => 'sometimes|boolean',
             'password' => ['nullable', Password::min(8)],
             'branch_ids' => 'array', 'branch_ids.*' => 'integer',
@@ -93,6 +99,7 @@ final class AdminController
                 'password' => $d['password'] ?? null,
             ], fn ($v) => $v !== null));
             isset($d['is_active']) && $u->is_active = $d['is_active'];
+            array_key_exists('email', $d) && $u->email = $d['email'];
             if ($role === 'staff' && array_key_exists('permissions', $d)) {
                 $u->permissions = array_values(array_unique($d['permissions']));
             } elseif ($role !== 'staff') {
@@ -146,10 +153,14 @@ final class AdminController
 
     public function saveSettings(Request $r): JsonResponse
     {
-        $d = $r->validate(['name' => 'required|string|max:100', 'phone' => 'nullable|string|max:30', 'address' => 'nullable|string|max:300', 'footer' => 'nullable|string|max:200']);
+        $d = $r->validate(['name' => 'required|string|max:100', 'phone' => 'nullable|string|max:30', 'address' => 'nullable|string|max:300', 'footer' => 'nullable|string|max:200',
+            // where the shop is, the currency of its own sales, and its clock
+            'country' => ['sometimes', Rule::in(array_keys(Locales::COUNTRIES))],
+            'currency' => ['sometimes', Rule::in(Locales::currencies())],
+            'timezone' => ['sometimes', 'string', fn ($a, $v, $fail) => Locales::validTimezone($v) || $fail('Choose a time zone from the list.')]]);
         $t = DB::table('tenants')->where('id', $this->ctx->tenantId());
         $current = json_decode((string) $t->value('settings'), true) ?: [];
-        $t->update(['name' => $d['name'], 'updated_at' => now(),
+        $t->update(array_intersect_key($d, array_flip(['country', 'currency', 'timezone'])) + ['name' => $d['name'], 'updated_at' => now(),
             'settings' => json_encode(array_merge($current, ['phone' => $d['phone'] ?? null, 'address' => $d['address'] ?? null, 'footer' => $d['footer'] ?? null]))]);
         return response()->json($this->settingsPayload());
     }
@@ -158,10 +169,12 @@ final class AdminController
     private function settingsPayload(): array
     {
         $t = DB::table('tenants as t')->leftJoin('plans as p', 'p.id', '=', 't.plan_id')->where('t.id', $this->ctx->tenantId())
-            ->first(['t.name', 't.settings', 't.status', 't.trial_ends_at', 'p.name as plan', 'p.max_users', 'p.max_branches']);
+            ->first(['t.name', 't.settings', 't.status', 't.trial_ends_at', 't.country', 't.currency', 't.timezone', 'p.name as plan', 'p.max_users', 'p.max_branches']);
         $s = json_decode((string) $t->settings, true) ?: [];
         return [
             'name' => $t->name, 'phone' => $s['phone'] ?? null, 'address' => $s['address'] ?? null, 'footer' => $s['footer'] ?? null,
+            'country' => $t->country, 'currency' => $t->currency, 'timezone' => $t->timezone,
+            'options' => ['countries' => collect(Locales::COUNTRIES)->map(fn ($c, $k) => ['code' => $k, 'name' => $c[0]])->values(), 'currencies' => Locales::currencies()],
             'plan' => ['name' => $t->plan ?? 'No plan', 'status' => $t->status, 'trial_ends_at' => $t->trial_ends_at,
                 'max_users' => $t->max_users, 'max_branches' => $t->max_branches,
                 'users' => User::where('is_active', true)->count(), 'branches' => Branch::where('is_active', true)->count()],
@@ -170,7 +183,9 @@ final class AdminController
 
     private function limit(string $what, string $column, int $count): void
     {
-        $max = DB::table('tenants as t')->leftJoin('plans as p', 'p.id', '=', 't.plan_id')->where('t.id', $this->ctx->tenantId())->value("p.{$column}");
+        $t = DB::table('tenants as t')->leftJoin('plans as p', 'p.id', '=', 't.plan_id')->where('t.id', $this->ctx->tenantId())->first(["p.{$column} as plan_max", 't.settings']);
+        // the super admin can give one shop more than its plan
+        $max = (json_decode((string) $t->settings, true) ?: [])['limit_overrides'][$column] ?? $t->plan_max;
         if ($max !== null && $count >= (int) $max) {
             throw new AppException(402, 'PLAN_LIMIT_REACHED', "Your plan allows {$max} {$what}. Upgrade your plan to add more.");
         }
@@ -197,7 +212,7 @@ final class AdminController
 
     private function detail(User $u): array
     {
-        return ['id' => $u->id, 'name' => $u->name, 'username' => $u->username, 'role' => $u->role, 'is_active' => $u->is_active,
+        return ['id' => $u->id, 'name' => $u->name, 'username' => $u->username, 'email' => $u->email, 'role' => $u->role, 'is_active' => $u->is_active,
             'branch_ids' => $u->branches()->pluck('branches.id')->all(), 'permissions' => $u->permissions ?? []];
     }
 }

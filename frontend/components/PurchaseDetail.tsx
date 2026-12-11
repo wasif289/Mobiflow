@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { useCan } from "@/lib/can";
-import { n } from "@/lib/format";
+import { cur, n } from "@/lib/format";
 
 type Item = {
   imei: string;
@@ -190,7 +190,7 @@ export default function PurchaseDetail({ id }: { id: string }) {
       );
       setModal(null);
       setPicked(new Set());
-      setDone(`Return ${r.return_no} saved (Rs. ${n(r.total)}).`);
+      setDone(`Return ${r.return_no} saved (${cur()} ${n(r.total)}).`);
       load();
     } catch (e) {
       setMErr(e instanceof ApiError ? e : "Could not save the return.");
@@ -325,11 +325,11 @@ export default function PurchaseDetail({ id }: { id: string }) {
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {stat("Total items", doc.items.length, "text-primary")}
-            {stat("Total amount", `Rs. ${n(doc.total)}`)}
-            {stat("Paid", `Rs. ${n(doc.paid)}`, "text-success")}
+            {stat("Total amount", `${cur()} ${n(doc.total)}`)}
+            {stat("Paid", `${cur()} ${n(doc.paid)}`, "text-success")}
             {stat(
               "Due",
-              `Rs. ${n(doc.due)}`,
+              `${cur()} ${n(doc.due)}`,
               Number(doc.due) > 0 ? "text-danger" : "",
             )}
           </div>
@@ -467,7 +467,7 @@ export default function PurchaseDetail({ id }: { id: string }) {
                         </td>
                         {hasCost && (
                           <td className="px-3 py-2 text-right">
-                            Rs. {n(it.cost)}
+                            {cur()} {n(it.cost)}
                           </td>
                         )}
                         <td className="px-3 py-2">
@@ -506,7 +506,7 @@ export default function PurchaseDetail({ id }: { id: string }) {
                         Total amount
                       </td>
                       <td className="px-3 py-2 text-right text-primary">
-                        Rs. {n(doc.total)}
+                        {cur()} {n(doc.total)}
                       </td>
                       <td colSpan={canReturn ? 2 : 1} />
                     </tr>
@@ -553,7 +553,7 @@ export default function PurchaseDetail({ id }: { id: string }) {
               {modal.map((imei) => (
                 <div key={imei} className="flex justify-between py-1">
                   <code>{imei}</code>
-                  {hasCost && <span>Rs. {n(costOf([imei]))}</span>}
+                  {hasCost && <span>{cur()} {n(costOf([imei]))}</span>}
                 </div>
               ))}
             </div>
@@ -601,7 +601,7 @@ export default function PurchaseDetail({ id }: { id: string }) {
             {hasCost && (
               <div className="flex items-center justify-between rounded-lg bg-bg px-3 py-2">
                 <span className="text-xs text-muted">Return amount</span>
-                <b className="text-danger">Rs. {n(costOf(modal))}</b>
+                <b className="text-danger">{cur()} {n(costOf(modal))}</b>
               </div>
             )}
             <div className="flex justify-end gap-2">

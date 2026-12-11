@@ -15,14 +15,15 @@ const IMEIS = ['490154203237518', '490154203237526', '490154203237534', '4901542
 /** Registers a shop through the real API. @return array{tenant:string,token:string,branch:int,id:int} */
 function registerShop(string $slug = 'shop-a'): array
 {
-    $r = test()->postJson('/api/v1/auth/register', ['shop_name' => strtoupper($slug), 'slug' => $slug, 'name' => 'Owner', 'username' => 'owner', 'password' => 'Str0ng-pass-1'])->assertCreated();
+    $r = test()->postJson('/api/v1/auth/register', ['shop_name' => strtoupper($slug), 'slug' => $slug, 'name' => 'Owner', 'username' => 'owner', 'email' => "owner@{$slug}.pk", 'password' => 'Str0ng-pass-1'])->assertCreated();
     return ['tenant' => $slug, 'token' => $r['token'], 'branch' => $r['user']['branches'][0]['id']];
 }
 
 /** Signs in as an existing shop user. */
 function loginAs(string $tenant, string $username, string $password = 'Str0ng-pass-1'): array
 {
-    $r = test()->flushHeaders()->withHeaders(['X-Tenant' => $tenant])->postJson('/api/v1/auth/login', ['username' => $username, 'password' => $password])->assertOk();
+    $r = test()->flushHeaders()->postJson('/api/v1/auth/login', ['login' => $username, 'password' => $password])->assertOk();
+    expect($r['tenant'])->toBe($tenant);
     return ['tenant' => $tenant, 'token' => $r['token'], 'branch' => $r['user']['branches'][0]['id'] ?? 0];
 }
 
@@ -67,4 +68,20 @@ function buy(array $shop, array $imeis, string $cost = '1000', string $paid = '0
         'items' => array_map(fn($i) => ['imei' => $i, 'device_model_id' => $model, 'cost' => $cost], $imeis),
     ])->assertCreated()['id'];
     return ['supplier' => $supplier, 'model' => $model, 'purchase' => $purchase];
+}
+
+function invoiceFor(array $shop, string $plan = 'growth', int $months = 1): int
+{
+    $planId = DB::table('plans')->where('code', $plan)->value('id');
+    return call($shop, 'POST', '/billing/invoices', ['plan_id' => $planId, 'months' => $months])->assertCreated()['id'];
+}
+
+/** Sent emails, read from the array mailer used in tests. */
+function sentMails(): array
+{
+    return collect(app('mailer')->getSymfonyTransport()->messages())->map(fn ($m) => [
+        'to' => collect($m->getOriginalMessage()->getTo())->map->getAddress()->all(),
+        'subject' => $m->getOriginalMessage()->getSubject(),
+        'body' => $m->getOriginalMessage()->getHtmlBody(),
+    ])->all();
 }

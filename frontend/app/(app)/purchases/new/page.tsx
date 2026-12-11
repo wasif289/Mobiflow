@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { useCan } from "@/lib/can";
-import { n } from "@/lib/format";
+import { cur, n } from "@/lib/format";
 import Combo from "@/components/Combo";
 
 /* ── types (shapes come from the Laravel API) ── */
@@ -603,7 +603,7 @@ export default function NewPurchase() {
           </h3>
           {lines.length > 0 && (
             <span className="text-sm text-muted">
-              Total <b className="text-primary">Rs. {n(total)}</b>
+              Total <b className="text-primary">{cur()} {n(total)}</b>
             </span>
           )}
         </div>
@@ -623,7 +623,7 @@ export default function NewPurchase() {
                     "Phone",
                     "Variant",
                     "Color",
-                    "Cost (Rs.)",
+                    `Cost (${cur()})`,
                     "",
                   ].map((h) => (
                     <th key={h} className="px-3 py-2 text-left font-medium">
@@ -721,7 +721,7 @@ export default function NewPurchase() {
           Cancel
         </button>
         <span className="text-sm text-muted">
-          {lines.length} phones · Rs. {n(total)}
+          {lines.length} phones · {cur()} {n(total)}
         </span>
         <label className="ml-auto flex items-center gap-2 text-xs text-muted">
           Paid now

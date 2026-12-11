@@ -6,12 +6,6 @@ use App\Modules\Billing\Application\ActivateSubscription;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\{DB, Storage};
 
-function invoiceFor(array $shop, string $plan = 'growth', int $months = 1): int
-{
-    $planId = DB::table('plans')->where('code', $plan)->value('id');
-    return call($shop, 'POST', '/billing/invoices', ['plan_id' => $planId, 'months' => $months])->assertCreated()['id'];
-}
-
 it('activates the plan once when a manual payment is approved', function () {
     Storage::fake();
     $shop = registerShop();

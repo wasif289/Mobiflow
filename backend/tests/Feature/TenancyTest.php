@@ -14,8 +14,8 @@ it('never shows one shop\'s data to another shop', function () {
     call($a, 'GET', '/inventory')->assertOk()->assertJsonPath('meta.total', 1);
 });
 
-it('rejects an unknown shop code', function () {
-    $this->flushHeaders()->withHeaders(['X-Tenant' => 'nope'])->postJson('/api/v1/auth/login', ['username' => 'x', 'password' => 'y'])
+it('rejects an unknown shop code on shop pages', function () {
+    $this->flushHeaders()->withHeaders(['X-Tenant' => 'nope'])->getJson('/api/v1/auth/me')
         ->assertNotFound()->assertJsonPath('code', 'TENANT_NOT_FOUND');
 });
 

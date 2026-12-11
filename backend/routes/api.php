@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 use App\Modules\Billing\Presentation\{BillingController, WebhookController};
-use App\Modules\Platform\Presentation\{EnsureSuperAdmin, PlatformAuthController, PlatformController};
+use App\Modules\Platform\Presentation\{AdminTeamController, EnsureSuperAdmin, EnsureTwoFactor, InvoiceController, PlatformAuthController, PlatformController, PublicController, SettingsController, ShopController};
 use App\Modules\Accounting\Presentation\{AccountController, BalanceListController};
 use App\Modules\Catalog\Presentation\{CatalogController, TacController};
 use App\Modules\Expenses\Presentation\ExpenseController;
@@ -13,7 +13,7 @@ use App\Modules\Reporting\Presentation\DashboardController;
 use App\Modules\Sales\Presentation\{SaleController, SaleListController, SaleReturnController};
 use App\Modules\Transfers\Presentation\TransferController;
 use App\Modules\Tenancy\Presentation\RegisterController;
-use App\Shared\Tenancy\{IdentifyTenant, ResolveTenantAndBranch};
+use App\Shared\Tenancy\{IdentifyTenant, ModuleSwitch, ResolveTenantAndBranch};
 use Illuminate\Support\Facades\Route;
 
 $can = fn (string $p): string => RequirePermission::class . ':' . $p;
@@ -21,10 +21,18 @@ $can = fn (string $p): string => RequirePermission::class . ':' . $p;
 Route::prefix('v1')->group(function () use ($can) {
     Route::post('auth/register', RegisterController::class)->middleware('throttle:5,10');
 
-    Route::middleware(IdentifyTenant::class)->group(function () use ($can) {
-        Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
+    // Public: product name, support contacts, legal pages (no sign-in).
+    Route::get('public/site', [PublicController::class, 'site']);
+    Route::get('public/countries', [PublicController::class, 'countries']);
+    Route::get('public/legal/{slug}', [PublicController::class, 'legal'])->whereIn('slug', ['terms', 'privacy', 'refund']);
 
-        Route::middleware(['auth:sanctum', ResolveTenantAndBranch::class])->group(function () use ($can) {
+    Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:5,1'); // email/username + password, no shop code
+    Route::post('auth/forgot-password', [\App\Modules\Identity\Presentation\PasswordResetController::class, 'send'])->middleware('throttle:password-reset');
+    Route::post('auth/reset-password', [\App\Modules\Identity\Presentation\PasswordResetController::class, 'reset'])->middleware('throttle:password-reset-use');
+
+    Route::middleware(IdentifyTenant::class)->group(function () use ($can) {
+
+        Route::middleware(['auth:sanctum', ResolveTenantAndBranch::class, ModuleSwitch::class])->group(function () use ($can) {
             Route::get('auth/me', [AuthController::class, 'me']);
             Route::get('shop', [AuthController::class, 'shop']);   
             Route::post('auth/logout', [AuthController::class, 'logout']);
@@ -105,27 +113,67 @@ Route::prefix('v1/billing')->middleware([IdentifyTenant::class, 'auth:sanctum', 
     Route::post('invoices', [BillingController::class, 'createInvoice']);
     Route::post('invoices/{id}/checkout', [BillingController::class, 'checkout'])->whereNumber('id');
     Route::post('invoices/{id}/manual-payment', [BillingController::class, 'manualPayment'])->whereNumber('id');
+    Route::post('verify', [BillingController::class, 'verify'])->middleware('throttle:20,1');
 });
 
 Route::post('v1/webhooks/stripe', [WebhookController::class, 'stripe']);
+Route::post('v1/webhooks/safepay', [WebhookController::class, 'safepay'])->middleware('throttle:120,1');
 
 // Platform (super admin): separate identity, no tenant context
 Route::prefix('v1/platform')->group(function () {
     Route::post('auth/login', [PlatformAuthController::class, 'login'])->middleware('throttle:5,1');
+
     Route::middleware(['auth:sanctum', EnsureSuperAdmin::class])->group(function () {
-        Route::get('overview', [PlatformController::class, 'overview']);
-        Route::get('tenants', [PlatformController::class, 'tenants']);
-        Route::post('tenants/{id}/status', [PlatformController::class, 'setStatus'])->whereNumber('id');
-        Route::post('tenants/{id}/extend', [PlatformController::class, 'extend'])->whereNumber('id');
-        Route::post('tenants/{id}/plan', [PlatformController::class, 'setPlan'])->whereNumber('id');
-        Route::get('payments', [PlatformController::class, 'payments']);
-        Route::post('payments/{id}/approve', [PlatformController::class, 'approve'])->whereNumber('id');
-        Route::post('payments/{id}/reject', [PlatformController::class, 'reject'])->whereNumber('id');
-        Route::get('payments/{id}/proof', [PlatformController::class, 'proof'])->whereNumber('id');
-        Route::get('plans', [PlatformController::class, 'plans']);
-        Route::post('plans', [PlatformController::class, 'savePlan']);
-        Route::put('plans/{id}', [PlatformController::class, 'savePlan'])->whereNumber('id');
-        Route::get('settings', [PlatformController::class, 'settings']);
-        Route::put('settings', [PlatformController::class, 'saveSettings']);
+        Route::get('auth/me', [PlatformAuthController::class, 'me']);
+        Route::post('auth/logout', [PlatformAuthController::class, 'logout']);
+        // outside the two-step gate, or it could never be set up
+        Route::post('auth/2fa/setup', [PlatformAuthController::class, 'setupTwoFactor'])->middleware('throttle:10,1');
+        Route::post('auth/2fa/confirm', [PlatformAuthController::class, 'confirmTwoFactor'])->middleware('throttle:10,1');
+
+        Route::middleware(EnsureTwoFactor::class)->group(function () {
+            Route::get('overview', [PlatformController::class, 'overview']);
+
+            Route::get('tenants', [PlatformController::class, 'tenants']);
+            Route::get('tenants/{id}', [ShopController::class, 'show'])->whereNumber('id');
+            Route::post('tenants/{id}/status', [PlatformController::class, 'setStatus'])->whereNumber('id');
+            Route::post('tenants/{id}/extend', [PlatformController::class, 'extend'])->whereNumber('id');
+            Route::post('tenants/{id}/plan', [PlatformController::class, 'setPlan'])->whereNumber('id');
+            Route::put('tenants/{id}/limits', [ShopController::class, 'limits'])->whereNumber('id');
+            Route::put('tenants/{id}/note', [ShopController::class, 'note'])->whereNumber('id');
+            Route::put('tenants/{id}/users/{userId}/login', [ShopController::class, 'userLogin'])->whereNumber(['id', 'userId']);
+            Route::post('tenants/{id}/impersonate', [ShopController::class, 'impersonate'])->whereNumber('id')->middleware('throttle:10,1');
+            Route::post('tenants/{id}/invoices', [InvoiceController::class, 'store'])->whereNumber('id');
+
+            Route::get('invoices', [InvoiceController::class, 'index']);
+            Route::post('invoices/{id}/void', [InvoiceController::class, 'void'])->whereNumber('id');
+            Route::post('invoices/{id}/mark-paid', [InvoiceController::class, 'markPaid'])->whereNumber('id');
+
+            Route::get('payments', [PlatformController::class, 'payments']);
+            Route::post('payments/{id}/approve', [PlatformController::class, 'approve'])->whereNumber('id');
+            Route::post('payments/{id}/reject', [PlatformController::class, 'reject'])->whereNumber('id');
+            Route::post('payments/{id}/verify', [PlatformController::class, 'verifyPayment'])->whereNumber('id');
+            Route::get('payments/{id}/proof', [PlatformController::class, 'proof'])->whereNumber('id');
+
+            Route::get('plans', [PlatformController::class, 'plans']);
+            Route::post('plans', [PlatformController::class, 'savePlan']);
+            Route::put('plans/{id}', [PlatformController::class, 'savePlan'])->whereNumber('id');
+
+            Route::get('settings', [SettingsController::class, 'show']);
+            Route::put('settings', [SettingsController::class, 'save']);
+            Route::get('payment-settings', [SettingsController::class, 'payment']);
+            Route::put('payment-settings', [SettingsController::class, 'savePayment'])->middleware('throttle:10,1');
+            Route::post('payment-settings/test', [SettingsController::class, 'testPayment'])->middleware('throttle:10,1');
+            Route::get('mail-settings', [SettingsController::class, 'mail']);
+            Route::put('mail-settings', [SettingsController::class, 'saveMail'])->middleware('throttle:10,1');
+            Route::post('mail-settings/test', [SettingsController::class, 'testMail'])->middleware('throttle:5,1');
+            Route::get('legal', [SettingsController::class, 'legal']);
+            Route::put('legal/{slug}', [SettingsController::class, 'saveLegal'])->whereIn('slug', ['terms', 'privacy', 'refund']);
+
+            Route::get('admins', [AdminTeamController::class, 'index']);
+            Route::post('admins', [AdminTeamController::class, 'store']);
+            Route::post('admins/{id}/active', [AdminTeamController::class, 'setActive'])->whereNumber('id');
+            Route::post('admins/{id}/reset-2fa', [AdminTeamController::class, 'resetTwoFactor'])->whereNumber('id');
+            Route::get('audit-logs', [AdminTeamController::class, 'audit']);
+        });
     });
 });

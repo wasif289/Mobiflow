@@ -5,7 +5,7 @@ import Combo from '@/components/Combo';
 import VoucherPrintButtons from '@/components/VoucherPrintButtons';
 import { api, ApiError } from '@/lib/api';
 import { useCan } from '@/lib/can';
-import { n } from '@/lib/format';
+import { cur, n } from '@/lib/format';
 import { printVoucher } from '@/lib/printslip';
 import { useVoucher, type VoucherInit, type VoucherTab } from '@/lib/voucher';
 import { cn } from '@/lib/utils';
@@ -206,7 +206,7 @@ function Window({ init, onClose }: { init: VoucherInit; onClose: () => void }) {
               <span className={cn('mx-auto grid size-14 place-items-center rounded-full text-white', TAB[done.tab].solid)}><Check size={28} /></span>
               <div><div className="text-lg font-bold">Voucher saved</div>
                 <div className="mt-1 text-sm text-muted">{done.no}{done.who && ` · ${done.who}`}</div>
-                <div className={cn('mt-1 text-2xl font-black', TAB[done.tab].text)}>Rs. {n(done.amount)}</div></div>
+                <div className={cn('mt-1 text-2xl font-black', TAB[done.tab].text)}>{cur()} {n(done.amount)}</div></div>
               {/* ask where to print the slip */}
               <div className="rounded-xl border border-border bg-bg p-4">
                 <div className="mb-3 flex items-center justify-center gap-2 text-sm font-semibold"><Printer size={16} /> Print the slip?</div>
@@ -242,8 +242,8 @@ function Window({ init, onClose }: { init: VoucherInit; onClose: () => void }) {
                 {info && (
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-bg px-3 py-2 text-xs">
                     <span className="text-muted">{balanceC < 0 ? 'Advance' : isPayment ? 'Payable' : 'Receivable'}:</span>
-                    <b className={cn('text-sm', balanceC === 0 ? 'text-muted' : t.text)}>{balanceC === 0 ? 'Settled' : `Rs. ${n(Math.abs(balanceC) / 100)}`}</b>
-                    {cents(amount) > 0 && <span className="ml-auto text-muted">After this voucher: <b className="text-text">{afterC === 0 ? 'Settled' : `Rs. ${n(Math.abs(afterC) / 100)}${afterC < 0 ? ' advance' : ''}`}</b></span>}
+                    <b className={cn('text-sm', balanceC === 0 ? 'text-muted' : t.text)}>{balanceC === 0 ? 'Settled' : `${cur()} ${n(Math.abs(balanceC) / 100)}`}</b>
+                    {cents(amount) > 0 && <span className="ml-auto text-muted">After this voucher: <b className="text-text">{afterC === 0 ? 'Settled' : `${cur()} ${n(Math.abs(afterC) / 100)}${afterC < 0 ? ' advance' : ''}`}</b></span>}
                   </div>)}
 
                 {/* which bill (optional) */}
@@ -265,7 +265,7 @@ function Window({ init, onClose }: { init: VoucherInit; onClose: () => void }) {
                     ? cents(amount) !== cents(bill.due) && <button type="button" onClick={() => setAmount(bill.due)} className="text-xs font-medium text-primary hover:underline">Full bill {n(bill.due)}</button>
                     : info && balanceC > 0 && cents(amount) !== balanceC && <button type="button" onClick={() => setAmount(info.balance)} className="text-xs font-medium text-primary hover:underline">Full balance {n(info.balance)}</button>)}
                 </div>
-                <div className="relative"><span className="pointer-events-none absolute left-3 top-3 text-sm font-semibold text-muted">Rs.</span>
+                <div className="relative"><span className="pointer-events-none absolute left-3 top-3 text-sm font-semibold text-muted">{cur()}</span>
                   <input inputMode="decimal" aria-label="Amount" value={amount} onChange={(e) => setAmount(money(e.target.value))} placeholder="0"
                     className={cn(ctl, 'h-12 pl-11 text-xl font-bold tabular-nums', t.text)} /></div>
               </div>

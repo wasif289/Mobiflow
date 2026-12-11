@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
-import { n } from "@/lib/format";
+import { cur, n } from "@/lib/format";
 import Combo from "@/components/Combo";
 
 /* ── types (shapes come from the Laravel API) ── */
@@ -315,7 +315,7 @@ export default function NewSale() {
     "Variant",
     "Color",
     ...(hasCost ? ["Cost"] : []),
-    "Sale price (Rs.)",
+    `Sale price (${cur()})`,
     ...(hasCost ? ["Profit"] : []),
     "",
   ];
@@ -479,13 +479,13 @@ export default function NewSale() {
             <div className="flex gap-4 text-xs text-muted">
               <span>
                 Total:{" "}
-                <b className="text-success">Rs. {n(fromCents(totalC))}</b>
+                <b className="text-success">{cur()} {n(fromCents(totalC))}</b>
               </span>
               {hasCost && (
                 <span>
                   Profit:{" "}
                   <b className={profitC >= 0 ? "text-success" : "text-danger"}>
-                    Rs. {n(fromCents(profitC))}
+                    {cur()} {n(fromCents(profitC))}
                   </b>
                 </span>
               )}
@@ -527,7 +527,7 @@ export default function NewSale() {
                       <td className="px-3 py-2">{l.color ?? "-"}</td>
                       {hasCost && (
                         <td className="px-3 py-2 text-muted">
-                          Rs. {n(l.cost)}
+                          {cur()} {n(l.cost)}
                         </td>
                       )}
                       <td className="px-3 py-2">
@@ -545,7 +545,7 @@ export default function NewSale() {
                         <td
                           className={`px-3 py-2 font-semibold ${p >= 0 ? "text-success" : "text-danger"}`}
                         >
-                          Rs. {n(fromCents(p))}
+                          {cur()} {n(fromCents(p))}
                         </td>
                       )}
                       <td className="px-3 py-2">
@@ -579,7 +579,7 @@ export default function NewSale() {
         </button>
         <span className="text-sm text-muted">
           {lines.length} phones · Total{" "}
-          <b className="text-text">Rs. {n(fromCents(totalC))}</b>
+          <b className="text-text">{cur()} {n(fromCents(totalC))}</b>
         </span>
         <label className="ml-auto flex items-center gap-2 text-xs text-muted">
           Received

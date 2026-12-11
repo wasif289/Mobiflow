@@ -9,3 +9,5 @@ Artisan::command('inspire', function () {
 
 // Shop subscription lifecycle (trial -> past due -> suspended). Needs `php artisan schedule:run` every minute in cron.
 Schedule::command('billing:sweep')->dailyAt('02:00');
+// Online payments whose webhook did not arrive (Safepay / Stripe).
+Schedule::command('billing:reconcile')->everyTenMinutes()->withoutOverlapping();

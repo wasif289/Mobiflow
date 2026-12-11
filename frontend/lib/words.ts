@@ -18,11 +18,34 @@ function wholeInWords(n: number): string {
   return parts.join(' ');
 }
 
-/** "25000.50" -> "Rupees Twenty Five Thousand and Fifty Paisa Only" */
-export function amountInWords(amount: string | number): string {
+/** International grouping: 1,250,000 = One Million Two Hundred Fifty Thousand. */
+function wholeInWordsIntl(n: number): string {
+  if (n === 0) return 'Zero';
+  const parts: string[] = [];
+  for (const [size, name] of [[1_000_000_000, 'Billion'], [1_000_000, 'Million'], [1000, 'Thousand']] as const) {
+    if (n >= size) { parts.push(`${below1000(Math.floor(n / size))} ${name}`); n %= size; }
+  }
+  if (n) parts.push(below1000(n));
+  return parts.join(' ');
+}
+
+/** Currency names for "amount in words": [whole, fraction, lakh/crore grouping]. */
+const NAMES: Record<string, [string, string, boolean]> = {
+  PKR: ['Rupees', 'Paisa', true], INR: ['Rupees', 'Paise', true], BDT: ['Taka', 'Poisha', true], NPR: ['Rupees', 'Paisa', true], LKR: ['Rupees', 'Cents', false],
+  USD: ['Dollars', 'Cents', false], CAD: ['Dollars', 'Cents', false], AUD: ['Dollars', 'Cents', false], NZD: ['Dollars', 'Cents', false],
+  AED: ['Dirhams', 'Fils', false], SAR: ['Riyals', 'Halalas', false], QAR: ['Riyals', 'Dirhams', false], OMR: ['Rials', 'Baisa', false],
+  KWD: ['Dinars', 'Fils', false], BHD: ['Dinars', 'Fils', false], GBP: ['Pounds', 'Pence', false], EUR: ['Euros', 'Cents', false],
+  TRY: ['Lira', 'Kuruş', false], EGP: ['Pounds', 'Piastres', false], MYR: ['Ringgit', 'Sen', false], ZAR: ['Rand', 'Cents', false],
+};
+
+/** "25000.50" -> "Rupees Twenty Five Thousand and Fifty Paisa Only" (in the shop's currency; Pakistani shops get rupees). */
+export function amountInWords(amount: string | number, currency = 'PKR'): string {
+  const code = currency.toUpperCase();
+  const [major, minor, southAsian] = NAMES[code] ?? [code, 'Cents', false];
+  const words = southAsian ? wholeInWords : wholeInWordsIntl;
   const [w, p = '0'] = String(Number(amount).toFixed(2)).split('.');
-  const rupees = Number(w);
-  const paisa = Number(p.padEnd(2, '0').slice(0, 2));
-  if (rupees === 0 && paisa) return `${below100(paisa)} Paisa Only`;
-  return `Rupees ${wholeInWords(rupees)}${paisa ? ` and ${below100(paisa)} Paisa` : ''} Only`;
+  const whole = Number(w);
+  const fraction = Number(p.padEnd(2, '0').slice(0, 2));
+  if (whole === 0 && fraction) return `${below100(fraction)} ${minor} Only`;
+  return `${major} ${words(whole)}${fraction ? ` and ${below100(fraction)} ${minor}` : ''} Only`;
 }

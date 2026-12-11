@@ -3,7 +3,13 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 export type Branch = { id: number; code: string; name: string; is_main: boolean };
-export type User = { name: string; username: string; role: string; branches: Branch[]; permissions: string[]; subscription?: { status: string; ends_at: string | null; days_left: number | null } };
+export type User = { name: string; username: string; role: string; branches: Branch[]; permissions: string[]; subscription?: { status: string; ends_at: string | null; days_left: number | null };
+  /** Parts of the product the super admin switched off. */
+  modules_off?: string[];
+  /** Opened by the super admin ("Open as this shop"), for support. */
+  impersonated?: boolean;
+  /** The shop's country, the currency of its own sales and its time zone. */
+  shop?: { country: string; currency: string; timezone: string } };
 
 type Session = {
   token: string | null; tenant: string; user: User | null; branchId: number | null;

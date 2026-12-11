@@ -18,6 +18,7 @@ final class ResolveTenantAndBranch
         $user = $request->user() ?? throw new AppException(401, 'UNAUTHENTICATED', 'Please sign in.');
         $user instanceof \App\Modules\Identity\Infrastructure\Models\User || throw new AppException(403, 'FORBIDDEN', 'This area is for shop users.');
         $this->ctx->set((int) $user->tenant_id);
+        ShopClock::apply(DB::table('tenants')->where('id', $user->tenant_id)->value('timezone'));
 
         $branchId = $request->header('X-Branch-Id');
         if ($branchId !== null) {
@@ -34,5 +35,6 @@ final class ResolveTenantAndBranch
     public function terminate(): void
     {
         $this->ctx->clear();
+        ShopClock::reset();
     }
 }
