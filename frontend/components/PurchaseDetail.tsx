@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Copy,
   FileDown,
+  Pencil,
   Printer,
   Search,
   Table2,
@@ -14,6 +15,7 @@ import {
 import { api, ApiError } from "@/lib/api";
 import { useCan } from "@/lib/can";
 import { cur, n } from "@/lib/format";
+import EditHistory, { type Edit } from "./EditHistory";
 
 type Item = {
   imei: string;
@@ -36,6 +38,7 @@ type Doc = {
   paid: string;
   due: string;
   items: Item[];
+  history?: Edit[];
 };
 
 const STATUS: Record<string, { label: string; cls: string }> = {
@@ -102,6 +105,7 @@ function Err({ e }: { e: ApiError | string }) {
 export default function PurchaseDetail({ id }: { id: string }) {
   const can = useCan();
   const canReturn = can("returns.create");
+  const canEdit = can("purchases.edit");
   const [doc, setDoc] = useState<Doc | null>(null);
   const [error, setError] = useState<ApiError | string | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -297,6 +301,14 @@ export default function PurchaseDetail({ id }: { id: string }) {
           >
             <Undo2 size={14} /> Return selected ({picked.size})
           </button>
+        )}
+        {canEdit && doc && (
+          <Link
+            href={`/purchases/${id}/edit`}
+            className="no-print flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-sm hover:bg-bg"
+          >
+            <Pencil size={14} /> Edit
+          </Link>
         )}
         <button
           type="button"
@@ -520,6 +532,7 @@ export default function PurchaseDetail({ id }: { id: string }) {
               )}
             </div>
           </div>
+          <EditHistory items={doc.history} />
         </>
       )}
       {!doc && !error && <p className="text-sm text-muted">Loading…</p>}

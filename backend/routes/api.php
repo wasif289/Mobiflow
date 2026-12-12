@@ -55,6 +55,8 @@ Route::prefix('v1')->group(function () use ($can) {
             Route::get('purchases', PurchaseListController::class)->middleware($can('purchases.view'));
             Route::post('purchases', [PurchaseController::class, 'store'])->middleware($can('purchases.create'));
             Route::get('purchases/{id}', [PurchaseController::class, 'show'])->whereNumber('id')->middleware($can('purchases.view'));
+            Route::get('purchases/{id}/edit', [PurchaseController::class, 'edit'])->whereNumber('id')->middleware($can('purchases.edit'));
+            Route::put('purchases/{id}', [PurchaseController::class, 'update'])->whereNumber('id')->middleware($can('purchases.edit'));
             Route::post('purchases/{id}/returns', PurchaseReturnController::class)->whereNumber('id')->middleware($can('returns.create'));
 
             Route::get('customers', [SaleController::class, 'customers'])->middleware($can('sales.view'));
@@ -63,6 +65,8 @@ Route::prefix('v1')->group(function () use ($can) {
             Route::get('sales', SaleListController::class)->middleware($can('sales.view'));
             Route::post('sales', [SaleController::class, 'store'])->middleware($can('sales.create'));
             Route::get('sales/{id}', [SaleController::class, 'show'])->whereNumber('id')->middleware($can('sales.view'));
+            Route::get('sales/{id}/edit', [SaleController::class, 'edit'])->whereNumber('id')->middleware($can('sales.edit'));
+            Route::put('sales/{id}', [SaleController::class, 'update'])->whereNumber('id')->middleware($can('sales.edit'));
             Route::post('sales/{id}/returns', SaleReturnController::class)->whereNumber('id')->middleware($can('returns.create'));
 
             Route::get('inventory', InventoryListController::class)->middleware($can('inventory.view'));

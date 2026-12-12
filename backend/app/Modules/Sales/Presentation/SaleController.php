@@ -3,8 +3,9 @@ declare(strict_types=1);
 
 namespace App\Modules\Sales\Presentation;
 
-use App\Modules\Sales\Application\CreateSale;
+use App\Modules\Sales\Application\{CreateSale, SaleEditData, UpdateSale};
 use App\Modules\Sales\Infrastructure\Models\{Customer, Sale};
+use App\Shared\Application\DocumentEdits;
 use App\Shared\Domain\Money;
 use App\Shared\Tenancy\TenantContext;
 use Illuminate\Http\{JsonResponse, Request};
@@ -12,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 
 final class SaleController
 {
-    public function show(Request $request, int $id): JsonResponse
+    public function show(Request $request, int $id, DocumentEdits $edits): JsonResponse
     {
         $s = Sale::with(['customer:id,name', 'items.stockItem.deviceModel.brand'])->withSum('items as cost_sum', 'cost_minor')->findOrFail($id);
         $admin = $request->user()->seesAllBranches();
@@ -22,7 +23,8 @@ final class SaleController
             'price' => Money::ofMinor($i->price_minor)->toDecimal(), 'returned' => $returned->has($i->id),
         ] + ($admin ? ['cost' => Money::ofMinor($i->cost_minor)->toDecimal()] : []));
 
-        return response()->json($this->row($s, $request) + ['items' => $items]);
+        return response()->json($this->row($s, $request) + ['items' => $items]
+            + ($admin ? ['history' => $edits->history('sale', $id)] : []));
     }
 
     public function store(Request $request, CreateSale $create): JsonResponse
@@ -41,6 +43,31 @@ final class SaleController
         $sale = $create($data, (int) $request->user()->id)->load('customer:id,name');
         $sale->cost_sum = $sale->items()->sum('cost_minor');
         return response()->json($this->row($sale, $request), 201);
+    }
+
+    /** GET /sales/{id}/edit: the saved invoice in the shape the edit form needs. */
+    public function edit(Request $request, int $id, SaleEditData $data): JsonResponse
+    {
+        return response()->json($data($id, $request->user()->seesAllBranches()));
+    }
+
+    public function update(Request $request, int $id, UpdateSale $update): JsonResponse
+    {
+        $money = 'regex:/^\d+(\.\d{1,2})?$/';
+        $data = $request->validate([
+            'version' => 'required|string|max:40',
+            'customer_id' => 'nullable|integer|exists:customers,id',
+            'sale_date' => 'required|date',
+            'received' => ['nullable', $money],
+            'note' => 'nullable|string|max:500',
+            'items' => 'required|array|min:1|max:100',
+            'items.*.imei' => 'required|string|max:20',
+            'items.*.price' => ['required', $money],
+        ]);
+
+        $sale = $update($id, $data, (int) $request->user()->id)->load('customer:id,name');
+        $sale->cost_sum = $sale->items()->sum('cost_minor');
+        return response()->json($this->row($sale, $request));
     }
 
     public function customers(): JsonResponse

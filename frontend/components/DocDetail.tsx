@@ -2,7 +2,9 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { api, ApiError } from "@/lib/api";
+import { Pencil } from "lucide-react";
 import { useCan } from "@/lib/can";
+import EditHistory, { type Edit } from "./EditHistory";
 
 type Item = {
   imei: string;
@@ -23,6 +25,7 @@ type Doc = {
   purchase_date?: string;
   sale_date?: string;
   items: Item[];
+  history?: Edit[];
 };
 const fmt = (v?: string) =>
   v === undefined ? "—" : Number(v).toLocaleString("en-PK");
@@ -34,7 +37,9 @@ export default function DocDetail({
   kind: "purchase" | "sale";
   id: string;
 }) {
-  const canReturn = useCan()("returns.create");
+  const can = useCan();
+  const canReturn = can("returns.create");
+  const canEdit = can(kind === "purchase" ? "purchases.edit" : "sales.edit");
   const [doc, setDoc] = useState<Doc | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [reason, setReason] = useState("");
@@ -107,9 +112,19 @@ export default function DocDetail({
     "rounded-lg border border-border bg-bg px-3 py-2 text-sm outline-none focus:border-primary";
   return (
     <div id="print-area" className="space-y-4">
-      <Link href={base} className="no-print text-sm text-muted">
-        ← {kind === "purchase" ? "Purchases" : "Sales"}
-      </Link>
+      <div className="no-print flex items-center">
+        <Link href={base} className="text-sm text-muted">
+          ← {kind === "purchase" ? "Purchases" : "Sales"}
+        </Link>
+        {canEdit && doc && (
+          <Link
+            href={`${base}/${id}/edit`}
+            className="ml-auto flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-sm hover:bg-bg"
+          >
+            <Pencil size={14} /> Edit
+          </Link>
+        )}
+      </div>
       {doc && (
         <div className="rounded-xl border border-border bg-card p-4">
           <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
@@ -177,6 +192,7 @@ export default function DocDetail({
           </label>
         ))}
       </div>
+      <EditHistory items={doc?.history} />
       {canReturn && doc && (
         <div className="no-print flex flex-wrap gap-2">
           <input

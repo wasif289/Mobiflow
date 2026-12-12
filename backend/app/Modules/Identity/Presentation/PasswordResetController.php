@@ -13,7 +13,6 @@ use Illuminate\Support\Facades\{DB, Log, Mail};
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 
-/** Forgot password: a one-time link by email, valid for 60 minutes. */
 final class PasswordResetController
 {
     private const MINUTES = 60;
@@ -46,7 +45,8 @@ final class PasswordResetController
             $secret = Str::random(48);
             DB::table('user_password_resets')->upsert([[
                 'user_id' => $user->id, 'tenant_id' => $user->tenant_id, 'token_hash' => hash('sha256', $secret),
-                'expires_at' => now()->addMinutes(self::MINUTES), 'created_at' => now(),
+                'expires_at' => now()->utc()->addMinutes(self::MINUTES),
+                'created_at' => now()->utc(),
             ]], ['user_id'], ['token_hash', 'expires_at', 'created_at']);
 
             $product = (string) Settings::get('product_name');
@@ -71,7 +71,8 @@ final class PasswordResetController
     {
         $d = $r->validate(['token' => 'required|string|max:100', 'password' => ['required', 'confirmed', Password::min(8)]]);
         $row = DB::table('user_password_resets')->where('token_hash', hash('sha256', $d['token']))->first();
-        if (! $row || now()->greaterThan($row->expires_at)) {
+
+        if (! $row || now()->utc()->greaterThan(\Illuminate\Support\Carbon::parse($row->expires_at)->utc())) {
             throw new AppException(422, 'RESET_LINK_INVALID', 'This link has expired or was already used. Ask for a new one.');
         }
 

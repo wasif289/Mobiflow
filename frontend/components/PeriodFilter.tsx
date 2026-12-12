@@ -16,7 +16,7 @@ export default function PeriodFilter({ value, onChange }: { value: Period; onCha
       {value.preset === 'custom' && (
         <>
           <Input type="date" aria-label="From" value={value.from} max={value.to || undefined} onChange={(e) => onChange({ ...value, from: e.target.value })} className="h-7 w-36 text-xs" />
-          <span className="text-xs text-muted">to</span>
+          <span className="text-xs a-muted">to</span>
           <Input type="date" aria-label="To" value={value.to} min={value.from || undefined} onChange={(e) => onChange({ ...value, to: e.target.value })} className="h-7 w-36 text-xs" />
         </>)}
     </div>

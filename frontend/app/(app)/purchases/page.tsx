@@ -1,13 +1,14 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Plus } from 'lucide-react';
+import { Pencil, Plus } from 'lucide-react';
 import DataTable, { type Col } from '@/components/DataTable';
 import { api } from '@/lib/api';
 import { n } from '@/lib/format';
+import { useCan } from '@/lib/can';
 
 type P = { id: number; invoice_no: string; date: string; supplier: string; qty: number; total: string; paid: string; due: string };
-const cols: Col<P>[] = [
+const baseCols: Col<P>[] = [
   { key: 'invoice', label: 'Entry no', sort: 'invoice', cell: (r) => <Link href={`/purchases/${r.id}`} className="font-medium text-primary hover:underline">{r.invoice_no}</Link> },
   { key: 'date', label: 'Date', sort: 'date' },
   { key: 'supplier', label: 'Supplier', sort: 'supplier' },
@@ -18,6 +19,10 @@ const cols: Col<P>[] = [
 ];
 
 export default function Purchases() {
+  const canEdit = useCan()('purchases.edit');
+  const cols: Col<P>[] = canEdit
+    ? [...baseCols, { key: 'edit', label: 'Edit', align: 'center', cell: (r) => <Link href={`/purchases/${r.id}/edit`} aria-label={`Edit ${r.invoice_no}`} className="inline-flex rounded p-1 text-muted hover:text-primary"><Pencil size={14} /></Link> }]
+    : baseCols;
   const [sup, setSup] = useState<{ value: string; label: string }[]>([]);
   useEffect(() => { api<{ id: number; name: string }[]>('/suppliers').then((r) => setSup(r.map((s) => ({ value: String(s.id), label: s.name })))); }, []);
   return (

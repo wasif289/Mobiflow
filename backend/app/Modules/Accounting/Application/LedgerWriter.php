@@ -42,4 +42,44 @@ final class LedgerWriter
         $this->post('customer', $customerId, 'debit', $total, 'sale', $id, "Sale {$invoice}", $date, $branch, $user);
         $this->post('customer', $customerId, 'credit', $received, 'sale_payment', $id, "Received at sale {$invoice}", $date, $branch, $user);
     }
+
+    /**
+     * Re-states a bill after it was edited. The ledger is append-only, so nothing is changed in place:
+     *  - same party and same date: only the differences are posted;
+     *  - otherwise the old postings are reversed (on the old date) and the new ones posted in full.
+     * $old / $new are ['party' => int, 'total' => Money, 'paid' => Money, 'date' => 'Y-m-d'], or null when the bill has no ledger
+     * side (a walk-in sale). "paid" is what was paid at the time of billing, not later vouchers (they carry their own entries).
+     */
+    public function restate(string $party, ?array $old, ?array $new, int $id, string $invoice, int $branch, int $user): void
+    {
+        $totalSide = $party === 'supplier' ? 'credit' : 'debit';
+        $paidSide = $this->flip($totalSide);
+        $ref = $party === 'supplier' ? 'purchase_edit' : 'sale_edit';
+
+        if ($old && $new && $old['party'] === $new['party'] && $old['date'] === $new['date']) {
+            $this->difference($party, $new['party'], $totalSide, $new['total']->minor - $old['total']->minor, $ref, $id, "{$invoice} edited (total)", $new['date'], $branch, $user);
+            $this->difference($party, $new['party'], $paidSide, $new['paid']->minor - $old['paid']->minor, $ref, $id, "{$invoice} edited (payment)", $new['date'], $branch, $user);
+            return;
+        }
+        if ($old) {
+            $this->post($party, $old['party'], $this->flip($totalSide), $old['total'], $ref, $id, "Reversed {$invoice} (edited)", $old['date'], $branch, $user);
+            $this->post($party, $old['party'], $this->flip($paidSide), $old['paid'], $ref, $id, "Reversed payment of {$invoice} (edited)", $old['date'], $branch, $user);
+        }
+        if ($new) {
+            $this->post($party, $new['party'], $totalSide, $new['total'], $ref, $id, "{$invoice} (edited)", $new['date'], $branch, $user);
+            $this->post($party, $new['party'], $paidSide, $new['paid'], $ref, $id, "Payment at {$invoice} (edited)", $new['date'], $branch, $user);
+        }
+    }
+
+    private function difference(string $party, int $partyId, string $side, int $diff, string $ref, int $id, string $text, string $date, int $branch, int $user): void
+    {
+        if ($diff !== 0) {
+            $this->post($party, $partyId, $diff > 0 ? $side : $this->flip($side), Money::ofMinor(abs($diff)), $ref, $id, $text, $date, $branch, $user);
+        }
+    }
+
+    private function flip(string $side): string
+    {
+        return $side === 'credit' ? 'debit' : 'credit';
+    }
 }

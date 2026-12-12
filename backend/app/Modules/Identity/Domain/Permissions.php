@@ -9,8 +9,8 @@ final class Permissions
     public const MODULES = [
         'dashboard' => ['view'],
         'catalog'   => ['manage'],
-        'purchases' => ['view', 'create'],
-        'sales'     => ['view', 'create'],
+        'purchases' => ['view', 'create', 'edit'],
+        'sales'     => ['view', 'create', 'edit'],
         'returns'   => ['create'],
         'inventory' => ['view'],
         'transfers' => ['view', 'create'],

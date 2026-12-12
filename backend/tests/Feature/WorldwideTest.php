@@ -27,6 +27,7 @@ it('gives a shop abroad its own currency and time zone, which the owner can chan
 
 it('runs "today" on the shop’s clock', function () {
     $shop = foreignShop('NZ', 'kiwi-phones');
+    
     call($shop, 'PUT', '/admin/settings', ['name' => 'Kiwi', 'timezone' => 'Pacific/Kiritimati'])->assertOk(); // UTC+14
     $this->travelTo(\Illuminate\Support\Carbon::parse('2026-03-01 12:00:00', 'UTC'));
     call($shop, 'GET', '/dashboard')->assertOk()->assertJsonPath('to', '2026-03-02');

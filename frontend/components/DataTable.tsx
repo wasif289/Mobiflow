@@ -257,7 +257,7 @@ export default function DataTable<T>(p: Props<T>) {
   }, [res]);
   const start = res ? (res.meta.page - 1) * res.meta.per_page + 1 : 0;
   const inlineActive = Object.values(inline.text).some(Boolean);
-  const cell = dense ? "px-3 py-1.5 text-xs" : "px-4 py-2.5 text-sm";
+  const cell = dense ? "px-1 py-1.5 text-xs" : "px-2 py-1 text-sm";
   const align = (c: Col<T>) =>
     c.align === "right"
       ? "text-right"
@@ -290,8 +290,8 @@ export default function DataTable<T>(p: Props<T>) {
         <div className="ml-auto flex gap-2">{p.actions}</div>
       </div>
 
-      <Card className="no-print space-y-3 p-3">
-        <div className="flex flex-wrap items-center gap-2">
+      <Card className="no-print space-y-2 p-1">
+        <div className="flex flex-wrap items-center gap-1">
           <div className="relative min-w-56 flex-1">
             <Search className="absolute left-3 top-2.5 size-4 text-muted" />
             <Input
@@ -310,7 +310,7 @@ export default function DataTable<T>(p: Props<T>) {
                 <X className="size-4" />
               </button>
             ) : (
-              <kbd className="absolute right-2.5 top-2 hidden rounded border border-border px-1.5 text-[10px] leading-5 text-muted sm:block">
+              <kbd className="absolute right-2.5 top-1 hidden rounded border border-border px-1.5 text-[10px] leading-5 text-muted sm:block">
                 /
               </kbd>
             )}
@@ -494,7 +494,7 @@ export default function DataTable<T>(p: Props<T>) {
                     <th
                       key={c.key}
                       className={cn(
-                        "whitespace-nowrap font-medium truncate border-x border-border first:border-l-0 last:border-r-0",
+                        "whitespace-nowrap font-medium truncate border-x border-border first:border-m-0 last:border-r-0",
                         cell,
                         align(c),
                       )}
@@ -580,7 +580,7 @@ export default function DataTable<T>(p: Props<T>) {
                 ))}
               {res?.data.length === 0 && (
                 <tr>
-                  <td colSpan={cols.length} className="px-4 py-14 text-center">
+                  <td colSpan={cols.length} className="px-2 py-2 text-center">
                     <div className="mx-auto flex max-w-xs flex-col items-center gap-2 text-muted">
                       {active.length ? (
                         <SearchX className="size-9 opacity-60" />
@@ -632,23 +632,7 @@ export default function DataTable<T>(p: Props<T>) {
       </Card>
 
       <div className="no-print flex flex-wrap items-center gap-2 text-sm text-muted">
-        <span>
-          {res && res.meta.total > 0
-            ? `Showing ${start}–${start + res.data.length - 1} of ${res.meta.total}`
-            : ""}
-        </span>
-        <Select
-          aria-label="Rows per page"
-          value={String(per)}
-          onChange={(e) => setPer(Number(e.target.value))}
-          className="w-28 [&_select]:h-8 [&_select]:text-xs"
-        >
-          {[10, 25, 50, 100].map((n) => (
-            <option key={n} value={n}>
-              {n} / page
-            </option>
-          ))}
-        </Select>
+      
         <div className="no-print flex flex-wrap items-center gap-2 text-sm text-muted">
           <span>
             {res && res.meta.total > 0

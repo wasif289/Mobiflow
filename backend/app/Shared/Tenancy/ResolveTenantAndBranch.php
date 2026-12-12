@@ -28,7 +28,12 @@ final class ResolveTenantAndBranch
             $this->ctx->set((int) $user->tenant_id, (int) $branchId);
         }
 
-        return $next($request);
+        try {
+            return $next($request);
+        } finally {
+            $this->ctx->clear();
+            ShopClock::reset();
+        }
     }
 
     /** Never leak context to the next request (Octane / pooled connections). */
