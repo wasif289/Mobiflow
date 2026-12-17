@@ -93,6 +93,8 @@ return [
             'username' => env('DB_USERNAME', 'root'),
             'password' => env('DB_PASSWORD', ''),
             'charset' => env('DB_CHARSET', 'utf8'),
+            // The app writes times as UTC without an offset, so the database session must read them as UTC too.
+            'timezone' => 'UTC',
             'prefix' => '',
             'prefix_indexes' => true,
             'search_path' => 'public',

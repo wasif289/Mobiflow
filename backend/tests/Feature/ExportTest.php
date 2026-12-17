@@ -54,6 +54,7 @@ it('keeps phones and IMEIs as text and amounts as numbers inside the .xlsx', fun
     expect($zip->open($file))->toBeTrue();
     $sheet = $zip->getFromName('xl/worksheets/sheet1.xml');
     expect($sheet)->toContain('<t xml:space="preserve">' . IMEIS[0] . '</t>')->and($sheet)->toContain('t="inlineStr"');
+    $zip->close(); // Windows cannot delete a file that is still open
     unlink($file);
 });
 
