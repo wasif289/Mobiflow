@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { n } from '@/lib/format';
+import ExportBar from '@/components/ExportBar';
 
 type Plan = { id: number; name: string; max_users: number | null; max_branches: number | null; currency: string; price: string; yearly_price: string };
 type Inv = { id: number; invoice_no: string; date: string; status: string; months: number; amount: string; currency: string; plan: string; payment_status: string | null; payment_method: string | null; review_note: string | null };
@@ -52,8 +53,8 @@ export default function Billing() {
   const open = d?.invoices.find((i) => i.status === 'pending' && !review(i));
   const s = d?.subscription;
   return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-bold">Billing</h1>
+    <div className="space-y-2">
+      <h1 className="text-base font-bold">Billing</h1>
       {err && <div role="alert" className="rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm text-danger">{err}</div>}
       {back === 'checking' && <div role="status" className="rounded-lg border border-primary/40 bg-primary/10 p-3 text-sm text-primary">Checking your payment with Safepay…</div>}
       {back === 'paid' && <div role="status" className="rounded-lg border border-success/40 bg-success/10 p-3 text-sm text-success">Payment received, thank you! Your plan is active.</div>}
@@ -61,12 +62,12 @@ export default function Billing() {
       {back === 'failed' && <div role="alert" className="rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm text-danger">The payment did not go through and no money was taken. Please try again, or use another card or wallet.</div>}
       {back === 'cancelled' && <div role="status" className="rounded-lg border border-border bg-card p-3 text-sm text-muted">Payment cancelled. Nothing was charged. You can pay whenever you are ready.</div>}
       {s && <div className="grid gap-3 sm:grid-cols-4">{[['Plan', s.plan], ['Status', s.status.replace('_', ' ')], [s.status === 'trial' ? 'Trial ends' : 'Renews / ends', date(s.status === 'trial' ? s.trial_ends_at : s.period_ends_at)]].map(([l, v]) => (
-        <div key={l} className="rounded-xl border border-border bg-card p-4"><div className="text-sm text-muted">{l}</div><div className="mt-1 text-lg font-bold capitalize">{v}</div></div>))}</div>}
+        <div key={l} className="rounded-xl border border-border bg-card p-2"><div className="text-sm text-muted">{l}</div><div className="mt-1 text-lg font-bold capitalize">{v}</div></div>))}</div>}
       <div className="flex items-center gap-2"><b className="text-sm">Choose a plan</b>
         {([1, 12] as const).map((m) => <button key={m} onClick={() => setMonths(m)} className={`h-8 rounded-lg px-3 text-xs font-medium ${months === m ? 'bg-primary text-white' : 'border border-border text-muted'}`}>{m === 1 ? 'Monthly' : 'Yearly'}</button>)}</div>
-      {d && d.plans.length === 0 && <p className="rounded-xl border border-border bg-card p-4 text-sm text-muted">Plans for your country are not open yet. Please contact us{d.support?.whatsapp ? ` on WhatsApp ${d.support.whatsapp}` : d.support?.email ? ` at ${d.support.email}` : ''} and we’ll set up your subscription.</p>}
+      {d && d.plans.length === 0 && <p className="rounded-xl border border-border bg-card p-2 text-sm text-muted">Plans for your country are not open yet. Please contact us{d.support?.whatsapp ? ` on WhatsApp ${d.support.whatsapp}` : d.support?.email ? ` at ${d.support.email}` : ''} and we’ll set up your subscription.</p>}
       <div className="grid gap-3 md:grid-cols-3">{d?.plans.map((p) => (
-        <div key={p.id} className="flex flex-col rounded-xl border border-border bg-card p-4">
+        <div key={p.id} className="flex flex-col rounded-xl border border-border bg-card p-2">
           <div className="text-lg font-bold">{p.name}</div>
           <div className="mt-1 text-2xl font-bold text-primary">{p.currency} {n(months === 12 ? p.yearly_price : p.price)}<span className="text-sm font-normal text-muted"> / {months === 12 ? 'year' : 'month'}</span></div>
           <ul className="my-3 flex-1 space-y-1 text-sm text-muted"><li>{p.max_branches ?? 'Unlimited'} branches</li><li>{p.max_users ?? 'Unlimited'} users</li><li>Unlimited phones, sales and purchases</li></ul>
@@ -74,7 +75,9 @@ export default function Billing() {
         </div>))}</div>
       {open && <div className="flex flex-wrap items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm">You have an unpaid invoice <b>{open.invoice_no}</b> ({open.currency} {n(open.amount)}).
         <button onClick={() => setPay({ id: open.id, amount: open.amount, currency: open.currency })} className="font-semibold text-primary underline">Pay now</button></div>}
-      <div className="overflow-x-auto rounded-xl border border-border bg-card"><table className="w-full text-sm">
+      {d && <ExportBar get={() => ({ title: 'Billing invoices', file: 'billing-invoices', head: ['Invoice', 'Date', 'Plan', 'Period', 'Amount', 'Status'],
+        rows: d.invoices.map((i) => [i.invoice_no, i.date, i.plan, i.months === 12 ? 'Yearly' : 'Monthly', `${i.currency} ${n(i.amount)}`, review(i) ? 'Under review' : i.status]) })} />}
+      <div className="overflow-x-auto rounded-xl border border-border bg-card"><table className="data-table w-full">
         <thead className="bg-bg/60 text-left text-xs uppercase text-muted"><tr>{['Invoice', 'Date', 'Plan', 'Period', 'Amount', 'Status'].map((h) => <th key={h} className="px-4 py-2.5 font-medium">{h}</th>)}</tr></thead>
         <tbody>{d?.invoices.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-muted">No invoices yet.</td></tr>}
           {d?.invoices.map((i) => { const st = review(i) ? 'pending' : i.status === 'pending' && i.payment_status === 'rejected' ? 'rejected' : i.status;

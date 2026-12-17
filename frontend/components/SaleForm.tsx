@@ -617,7 +617,7 @@ export default function SaleForm({ editId }: { editId?: string }) {
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="data-table w-full">
               <thead className="bg-bg/60 text-xs uppercase text-muted">
                 <tr>
                   {th.map((h, i) => (

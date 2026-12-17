@@ -49,7 +49,7 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
   const nav = (
     <nav className="flex flex-col gap-0.5">
       {NAV.map(([h, l, Icon]) => (
-        <Link key={h} href={h} onClick={() => setOpen(false)} className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm ${active(h) ? 'bg-primary text-white' : 'text-muted hover:bg-bg hover:text-text'}`}>
+        <Link key={h} href={h} onClick={() => setOpen(false)} className={`flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm ${active(h) ? 'bg-primary text-white' : 'text-muted hover:bg-bg hover:text-text'}`}>
           <Icon size={16} /> {l}
         </Link>))}
     </nav>
@@ -60,7 +60,7 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
   );
 
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[220px_1fr]">
+    <div className="app-root min-h-screen md:grid md:grid-cols-[220px_1fr]">
       <aside className="no-print hidden border-r border-border bg-sidebar p-3 md:flex md:min-h-screen md:flex-col">
         <div className="mb-4 px-3 pt-1"><b className="text-primary">{me?.product_name ?? 'MobiFlow'}</b><div className="text-xs text-muted">Super admin</div></div>
         {nav}
@@ -77,7 +77,7 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
             {nav}{signOutBtn}
           </div>
         </div>)}
-      <main className="min-w-0 p-3 md:p-5">{children}</main>
+      <main className="min-w-0 p-2 md:p-3">{children}</main>
     </div>
   );
 }

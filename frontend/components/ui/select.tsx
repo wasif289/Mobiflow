@@ -7,12 +7,12 @@ export function Select({ className, children, ...props }: React.ComponentProps<'
   return (
     <div className={cn('relative', className)}>
       <select
-        className="h-9 w-full appearance-none rounded-lg border border-border bg-bg pl-3 pr-8 text-sm outline-none transition focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25"
+        className="h-8 w-full appearance-none rounded-md border border-border bg-bg pl-2 pr-7 text-sm outline-none transition focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25"
         {...props}
       >
         {children}
       </select>
-      <ChevronDown className="pointer-events-none absolute right-2.5 top-2.5 size-4 text-muted" />
+      <ChevronDown className="pointer-events-none absolute right-2 top-2 size-4 text-muted" />
     </div>
   );
 }

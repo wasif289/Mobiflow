@@ -3,20 +3,18 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
-  Copy,
-  FileDown,
   Pencil,
   Printer,
   Search,
-  Table2,
   Undo2,
   X,
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { useCan } from "@/lib/can";
-import { downloadBlob } from "@/lib/export";
 import { cur, n } from "@/lib/format";
 import EditHistory, { type Edit } from "./EditHistory";
+import ExportBar from "./ExportBar";
+import PrintFooter from "./PrintFooter";
 
 type Item = {
   imei: string;
@@ -65,8 +63,6 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 const ctl =
   "h-9 rounded-lg border border-border bg-bg px-3 text-sm outline-none focus:border-primary";
-const tool =
-  "flex h-8 items-center gap-1.5 rounded-md border border-border bg-bg px-3 text-xs font-medium hover:opacity-80";
 
 /** Wraps the matching part of `text` in <mark>. */
 function Hit({ text, q }: { text: string | null | undefined; q: string }) {
@@ -117,7 +113,6 @@ export default function PurchaseDetail({ id }: { id: string }) {
   const [rdate, setRdate] = useState(today());
   const [busy, setBusy] = useState(false);
   const [mErr, setMErr] = useState<ApiError | string | null>(null);
-  const [copied, setCopied] = useState(false);
 
   const load = useCallback(() => {
     api<Doc>(`/purchases/${id}`)
@@ -228,48 +223,30 @@ export default function PurchaseDetail({ id }: { id: string }) {
     ...(hasCost ? ["Cost price"] : []),
     "Status",
   ];
-  function exportCSV() {
-    if (!doc) return;
-    const cell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
-    const lines = [
-      ["Purchase", doc.invoice_no],
-      ["Supplier", doc.supplier ?? ""],
-      ["Date", dmy(doc.purchase_date)],
-      ["Created by", doc.created_by ?? ""],
-      ["Total", doc.total],
-      ["Paid", doc.paid],
-      ["Due", doc.due],
-      [],
-      head,
-      ...exportRows(),
-    ].map((r) => r.map(cell).join(","));
-    downloadBlob(
-      "\ufeff" + lines.join("\n"),
-      `Purchase_${doc.invoice_no}.csv`,
-      "text/csv;charset=utf-8;",
-    );
-  }
-  async function copyTable() {
-    try {
-      await navigator.clipboard.writeText(
-        [head, ...exportRows()].map((r) => r.join("\t")).join("\n"),
-      );
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      setError("Copy is blocked by the browser (needs https).");
-    }
-  }
+  const report = () => ({
+    title: `Purchase ${doc?.invoice_no ?? ""}`,
+    file: `Purchase-${doc?.invoice_no ?? id}`,
+    info: [
+      ["Supplier", doc?.supplier ?? "—"],
+      ["Date", doc ? dmy(doc.purchase_date) : ""],
+      ["Created by", doc?.created_by ?? "—"],
+      ["Total", n(doc?.total)],
+      ["Paid", n(doc?.paid)],
+      ["Due", n(doc?.due)],
+    ] as [string, string][],
+    head,
+    rows: exportRows(),
+  });
 
   const stat = (label: string, value: React.ReactNode, cls = "") => (
-    <div className="rounded-xl border border-border bg-card p-4">
+    <div className="rounded-xl border border-border bg-card px-2 py-1">
       <div className="text-xs uppercase tracking-wide text-muted">{label}</div>
-      <div className={`mt-1 text-xl font-bold ${cls}`}>{value}</div>
+      <div className={`text-base font-bold ${cls}`}>{value}</div>
     </div>
   );
 
   return (
-    <div id="print-area" className="space-y-4">
+    <div id="print-area" className="space-y-2">
       <div className="flex flex-wrap items-center gap-3">
         <Link
           href="/purchases"
@@ -350,33 +327,7 @@ export default function PurchaseDetail({ id }: { id: string }) {
 
           <div className="rounded-xl border border-border bg-card">
             <div className="no-print flex flex-wrap items-center gap-2 border-b border-border p-3">
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className={tool}
-              >
-                <Printer size={13} className="text-danger" /> Print
-              </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                title="Choose “Save as PDF” in the print dialog"
-                className={tool}
-              >
-                <FileDown size={13} className="text-danger" /> PDF
-              </button>
-              <button
-                type="button"
-                onClick={exportCSV}
-                title="Opens in Excel"
-                className={tool}
-              >
-                <Table2 size={13} className="text-success" /> CSV / Excel
-              </button>
-              <button type="button" onClick={copyTable} className={tool}>
-                <Copy size={13} className="text-primary" />{" "}
-                {copied ? "Copied!" : "Copy"}
-              </button>
+              <ExportBar get={report} />
               <div className="relative ml-auto">
                 <Search
                   size={14}
@@ -399,7 +350,7 @@ export default function PurchaseDetail({ id }: { id: string }) {
               </span>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="data-table w-full">
                 <thead className="bg-bg/60 text-xs uppercase text-muted">
                   <tr>
                     {canReturn && (
@@ -533,6 +484,8 @@ export default function PurchaseDetail({ id }: { id: string }) {
         </>
       )}
       {!doc && !error && <p className="text-sm text-muted">Loading…</p>}
+
+      <PrintFooter />
 
       {modal && (
         <div

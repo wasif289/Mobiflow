@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
+import ExportBar from './ExportBar';
 
 type Row = { id: number; name: string; brand?: { name: string }; device_model?: { name: string } };
 export type Cfg = { key: string; label: string; parent?: { resource: string; field: string; label: string } };
@@ -57,11 +58,13 @@ export default function CatalogManager({ cfg }: { cfg: Cfg }) {
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder={`New ${cfg.label.toLowerCase().replace(/s$/, '')}`} className={`${input} min-w-48 flex-1`} required />
         <button className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white">Add</button>
       </form>
+      <ExportBar get={() => ({ title: cfg.label, file: `catalog-${cfg.key}`, head: cfg.parent ? ['#', 'Name', cfg.parent.label] : ['#', 'Name'],
+        rows: rows.map((r, i) => [i + 1, r.name, ...(cfg.parent ? [(r.brand ?? r.device_model)?.name ?? ''] : [])]) })} />
       <div className="rounded-xl border border-border bg-card">
         {loading ? <p className="p-4 text-sm text-muted">Loading…</p>
           : rows.length === 0 ? <p className="p-4 text-sm text-muted">Nothing here yet. Add the first one above.</p>
           : rows.map((r) => (
-            <div key={r.id} className="flex items-center gap-3 border-b border-border px-4 py-2 last:border-0">
+            <div key={r.id} className="flex items-center gap-2 border-b border-border px-2 py-0.5 last:border-0">
               <span className="flex-1 text-sm">{r.name}
                 {(r.brand ?? r.device_model) && <span className="ml-2 text-xs text-muted">{(r.brand ?? r.device_model)!.name}</span>}
               </span>

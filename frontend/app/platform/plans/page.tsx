@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { n } from '@/lib/format';
+import ExportBar from '@/components/ExportBar';
 
 type Plan = { id: number; code: string; name: string; max_users: number | null; max_branches: number | null; price: string; yearly_price: string | null; price_usd: string | null; yearly_price_usd: string | null; is_active: boolean; sort_order: number };
 const blank = { code: '', name: '', max_users: '', max_branches: '', price: '', yearly_price: '', price_usd: '', yearly_price_usd: '', is_active: true, sort_order: '0' };
@@ -28,7 +29,9 @@ export default function Plans() {
       {msg && <div role="status" className="rounded-lg border border-success/40 bg-success/10 p-3 text-sm text-success">{msg}</div>}
       <section className="space-y-3"><h1 className="text-xl font-bold">Plans</h1>
         <p className="text-sm text-muted">Shops in Pakistan pay the PKR price. Shops in every other country pay the USD price; a plan without a USD price is not offered to them.</p>
-        <div className="overflow-x-auto rounded-xl border border-border bg-card"><table className="w-full text-sm">
+        <ExportBar get={() => ({ title: 'Plans', file: 'plans', head: ['Plan', 'Branches', 'Users', 'Monthly (PKR)', 'Yearly (PKR)', 'Monthly (USD)', 'Yearly (USD)', 'Status'],
+          rows: plans.map((p) => [p.name, p.max_branches ?? 'Unlimited', p.max_users ?? 'Unlimited', n(p.price), n(p.yearly_price), n(p.price_usd), n(p.yearly_price_usd), p.is_active ? 'Active' : 'Hidden']) })} />
+        <div className="overflow-x-auto rounded-xl border border-border bg-card"><table className="data-table w-full">
           <thead className="bg-bg/60 text-left text-xs uppercase text-muted"><tr>{['Plan', 'Branches', 'Users', 'Monthly (PKR)', 'Yearly (PKR)', 'Monthly (USD)', 'Yearly (USD)', 'Status', ''].map((h) => <th key={h} className="px-4 py-2.5 font-medium">{h}</th>)}</tr></thead>
           <tbody>{plans.map((p) => (<tr key={p.id} className="border-t border-border"><td className="px-4 py-2.5"><b>{p.name}</b> <span className="text-xs text-muted">{p.code}</span></td><td className="px-4 py-2.5">{p.max_branches ?? '∞'}</td><td className="px-4 py-2.5">{p.max_users ?? '∞'}</td>
             <td className="px-4 py-2.5 tabular-nums">{n(p.price)}</td><td className="px-4 py-2.5 tabular-nums">{p.yearly_price ? n(p.yearly_price) : '—'}</td>

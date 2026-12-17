@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { Printer } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { n } from '@/lib/format';
+import PrintFooter from '@/components/PrintFooter';
 
 type Sale = { invoice_no: string; sale_date: string; customer: string | null; total: string; received: string; due: string; items: { imei: string; model: string; price: string; returned: boolean }[] };
 type Shop = { name: string; phone: string | null; address: string | null; footer: string | null };
@@ -47,6 +48,7 @@ export default function PrintSale() {
             <div>Total <b>{n(sale.total)}</b></div><div>Received {n(sale.received)}</div>{Number(sale.due) > 0 && <div className="font-bold">Balance due {n(sale.due)}</div>}</div>
           {shop?.footer && <p className="mt-3 text-center">{shop.footer}</p>}
           <p className="mt-2 text-center text-[0.9em] opacity-70">Thank you!</p>
+          <PrintFooter />
         </article>)}
     </div>
   );

@@ -14,7 +14,7 @@ export const buttonVariants = cva(
         ghost: 'hover:bg-bg',
         subtle: 'bg-primary/10 text-primary hover:bg-primary/15',
       },
-      size: { default: 'h-9 px-4', sm: 'h-8 px-3 text-xs', xs: 'h-7 px-2 text-xs', icon: 'size-9' },
+      size: { default: 'h-8 px-3', sm: 'h-7 px-2 text-xs', xs: 'h-6 px-2 text-xs', icon: 'size-8' },
     },
     defaultVariants: { variant: 'default', size: 'default' },
   },

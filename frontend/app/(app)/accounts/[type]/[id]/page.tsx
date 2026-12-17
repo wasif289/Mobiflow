@@ -2,15 +2,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Download, Printer, Search, Wallet } from "lucide-react";
+import { Search, Wallet } from "lucide-react";
 import PeriodFilter, { type Period } from "@/components/PeriodFilter";
 import VoucherPrintButtons from "@/components/VoucherPrintButtons";
 import { api, ApiError } from "@/lib/api";
 import { useCan } from "@/lib/can";
 import { rangeFor } from "@/lib/dates";
-import { downloadBlob } from "@/lib/export";
 import { n } from "@/lib/format";
 import { useVoucher } from "@/lib/voucher";
+import ExportBar from "@/components/ExportBar";
+import PrintFooter from "@/components/PrintFooter";
 
 type Row = {
   id: number;
@@ -71,28 +72,23 @@ export default function Statement() {
     [rows],
   );
 
-  function exportCsv() {
-    const lines = [
-      ["Date", "Description", "Debit", "Credit", "Balance"],
-      ...rows.map((r) => [
-        r.date,
-        `"${r.description.replace(/"/g, '""')}"`,
-        r.debit,
-        r.credit,
-        r.balance,
-      ]),
-    ];
-    downloadBlob(
-      "\uFEFF" + lines.map((l) => l.join(",")).join("\n"),
-      `${type}-${s?.party.name ?? id}-statement.csv`,
-      "text/csv;charset=utf-8;",
-    );
-  }
+  const report = () => ({
+    title: `${type === "customer" ? "Customer" : "Supplier"} statement: ${s?.party.name ?? ""}`,
+    file: `${type}-${s?.party.name ?? id}-statement`,
+    info: [
+      ["Period", period.from || period.to ? `${period.from || "start"} to ${period.to || "today"}` : "All time"],
+      ["Balance", n(s?.balance)],
+      ["Total debit", n(totals.d)],
+      ["Total credit", n(totals.c)],
+    ] as [string, string][],
+    head: ["Date", "Description", "Debit", "Credit", "Balance"],
+    rows: rows.map((r) => [r.date, r.description, cell(r.debit), cell(r.credit), n(r.balance)]),
+  });
 
   const ctl =
     "h-9 rounded-lg border border-border bg-bg px-3 text-sm outline-none focus:border-primary";
   return (
-    <div className="space-y-3">
+    <div id="print-area" className="space-y-2">
       <Link href="/accounts" className="no-print text-sm text-muted">
         ← Accounts
       </Link>
@@ -147,23 +143,12 @@ export default function Statement() {
               className={`${ctl} w-full pl-9`}
             />
           </div>
-          <button
-            onClick={exportCsv}
-            className="flex h-9 items-center gap-1 rounded-lg border border-border px-3 text-sm hover:bg-bg"
-          >
-            <Download size={14} /> Export CSV
-          </button>
-          <button
-            onClick={() => window.print()}
-            className="flex h-9 items-center gap-1 rounded-lg border border-border px-3 text-sm hover:bg-bg"
-          >
-            <Printer size={14} /> Print
-          </button>
+          <ExportBar get={report} />
         </div>
         <PeriodFilter value={period} onChange={setPeriod} />
       </div>
       <div className="overflow-x-auto rounded-xl border border-border bg-card">
-        <table className="w-full text-sm">
+        <table className="data-table w-full">
           <thead className="bg-bg/60 text-left text-xs uppercase tracking-wide text-muted">
             <tr>
               {["Date", "Description", "Debit", "Credit", "Balance", ""].map(
@@ -226,6 +211,7 @@ export default function Statement() {
           )}
         </table>
       </div>
+      <PrintFooter />
     </div>
   );
 }

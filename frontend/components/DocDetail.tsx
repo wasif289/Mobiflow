@@ -5,6 +5,8 @@ import { api, ApiError } from "@/lib/api";
 import { Pencil } from "lucide-react";
 import { useCan } from "@/lib/can";
 import EditHistory, { type Edit } from "./EditHistory";
+import ExportBar from "./ExportBar";
+import PrintFooter from "./PrintFooter";
 
 type Item = {
   imei: string;
@@ -106,12 +108,26 @@ export default function DocDetail({
     }
   }
 
+  const report = () => ({
+    title: `${kind === "sale" ? "Sale" : "Purchase"} ${doc?.invoice_no ?? ""}`,
+    file: `${kind}-${doc?.invoice_no ?? id}`,
+    info: [
+      [kind === "sale" ? "Customer" : "Supplier", doc?.supplier ?? doc?.customer ?? "Walk-in"],
+      ["Date", doc?.purchase_date ?? doc?.sale_date ?? ""],
+      ["Total", fmt(doc?.total)],
+      [kind === "purchase" ? "Paid" : "Received", fmt(doc?.paid ?? doc?.received)],
+      ["Due", fmt(doc?.due)],
+    ] as [string, string][],
+    head: ["IMEI", "Mobile", kind === "sale" ? "Price" : "Cost", "Status"],
+    rows: (doc?.items ?? []).map((i) => [i.imei, i.model, fmt(i.cost ?? i.price), label(i)]),
+  });
+
   const imeiErrors =
     error instanceof ApiError ? error.problem.errors?.imei : undefined;
   const input =
     "rounded-lg border border-border bg-bg px-3 py-2 text-sm outline-none focus:border-primary";
   return (
-    <div id="print-area" className="space-y-4">
+    <div id="print-area" className="space-y-2">
       <div className="no-print flex items-center">
         <Link href={base} className="text-sm text-muted">
           ← {kind === "purchase" ? "Purchases" : "Sales"}
@@ -126,9 +142,9 @@ export default function DocDetail({
         )}
       </div>
       {doc && (
-        <div className="rounded-xl border border-border bg-card p-4">
+        <div className="rounded-xl border border-border bg-card p-2">
           <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
-            <h1 className="text-xl font-bold">{doc.invoice_no}</h1>
+            <h1 className="text-base font-bold">{doc.invoice_no}</h1>
             <span className="text-sm text-muted">
               {doc.purchase_date ?? doc.sale_date} ·{" "}
               {doc.supplier ?? doc.customer ?? "Walk-in"}
@@ -142,6 +158,7 @@ export default function DocDetail({
           </div>
         </div>
       )}
+      {doc && <ExportBar get={report} />}
       {done && (
         <div
           role="status"
@@ -170,7 +187,7 @@ export default function DocDetail({
         {doc?.items.map((i) => (
           <label
             key={i.imei}
-            className="flex items-center gap-3 border-b border-border px-4 py-2 last:border-0"
+            className="flex items-center gap-3 border-b border-border px-2 py-1 last:border-0"
           >
             {canReturn && (
               <input
@@ -193,6 +210,7 @@ export default function DocDetail({
         ))}
       </div>
       <EditHistory items={doc?.history} />
+      <PrintFooter />
       {canReturn && doc && (
         <div className="no-print flex flex-wrap gap-2">
           <input

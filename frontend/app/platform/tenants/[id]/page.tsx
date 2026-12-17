@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { n } from '@/lib/format';
 import { useSession, type User } from '@/lib/session';
 import { Alert, Badge, Card, Field, Stat, btnGhost, btnPrimary, btnSm, ctl, day, fieldError, when } from '@/components/platform/ui';
+import ExportBar from '@/components/ExportBar';
 
 type D = {
   shop: { id: number; name: string; slug: string; status: string; created: string; country: string; currency: string; timezone: string; billing_currency: string; trial_ends_at: string | null; period_ends_at: string | null; phone: string | null; address: string | null; note: string; limit_overrides: { max_users?: number; max_branches?: number } };
@@ -114,7 +115,8 @@ export default function ShopDetail() {
             <button disabled={busy} className={`${btnPrimary} sm:mb-5`}>Raise invoice</button>
           </form>)}
         {d.invoices.length === 0 ? <p className="text-sm text-muted">No invoices yet.</p> : (
-          <div className="overflow-x-auto"><table className="w-full text-sm">
+          <div className="overflow-x-auto"><ExportBar className="mb-1" get={() => ({ title: 'Shop invoices', file: 'shop-invoices', info: [['Shop', s.name]], head: ['Invoice', 'Date', 'Plan', 'Months', 'Amount', 'Status'],
+            rows: d.invoices.map((i) => [i.invoice_no, i.date, i.plan, i.months, `${i.currency} ${n(i.amount)}`, i.status]) })} /><table className="data-table w-full">
             <thead className="text-left text-xs text-muted"><tr><th className="py-1.5 pr-3 font-medium">Invoice</th><th className="pr-3 font-medium">Date</th><th className="pr-3 text-right font-medium">Amount</th><th className="pr-3 font-medium">Status</th><th /></tr></thead>
             <tbody>{d.invoices.map((i) => (
               <tr key={i.id} className="border-t border-border">

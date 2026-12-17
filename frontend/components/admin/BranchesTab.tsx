@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
+import ExportBar from '@/components/ExportBar';
 
 type Br = { id: number; code: string; name: string; phone: string | null; address: string | null; is_main: boolean; is_active: boolean };
 
@@ -24,7 +25,7 @@ export default function BranchesTab() {
   const ctl = 'h-9 rounded-lg border border-border bg-bg px-3 text-sm outline-none focus:border-primary';
   return (
     <div className="space-y-3">
-      <h1 className="text-xl font-bold">Branches</h1>
+      <h1 className="text-base font-bold">Branches</h1>
       {err && <div role="alert" className="rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm text-danger">{typeof err === 'string' ? err : err.message}</div>}
       <form onSubmit={add} className="flex flex-wrap items-start gap-2 rounded-xl border border-border bg-card p-3">
         <div><input placeholder="Code (e.g. DHA)" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} required className={`${ctl} w-36 uppercase`} />{fe('code') && <div className="text-xs text-danger">{fe('code')}</div>}</div>
@@ -33,7 +34,9 @@ export default function BranchesTab() {
         <input placeholder="Address" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} className={`${ctl} min-w-44 flex-1`} />
         <button disabled={busy} className="h-9 rounded-lg bg-primary px-5 text-sm font-semibold text-white disabled:opacity-60">{busy ? 'Adding…' : 'Add branch'}</button>
       </form>
-      <div className="overflow-x-auto rounded-xl border border-border bg-card"><table className="w-full text-sm">
+      {rows && <ExportBar get={() => ({ title: 'Branches', file: 'branches', head: ['Code', 'Name', 'Phone', 'Address', 'Status'],
+        rows: rows.map((b) => [b.code, b.name, b.phone, b.address, b.is_active ? 'Active' : 'Inactive']) })} />}
+      <div className="overflow-x-auto rounded-xl border border-border bg-card"><table className="data-table w-full">
         <thead className="bg-bg/60 text-left text-xs uppercase text-muted"><tr>{['Code', 'Name', 'Phone', 'Address', 'Status', ''].map((h) => <th key={h} className="px-4 py-2.5 font-medium">{h}</th>)}</tr></thead>
         <tbody>{!rows && <tr><td colSpan={6} className="px-4 py-6 text-muted">Loading…</td></tr>}
           {rows?.map((b) => (<tr key={b.id} className="border-t border-border hover:bg-bg/50">

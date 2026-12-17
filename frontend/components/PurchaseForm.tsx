@@ -713,7 +713,7 @@ export default function PurchaseForm({ editId }: { editId?: string }) {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="data-table w-full">
               <thead className="bg-bg/60 text-xs uppercase text-muted">
                 <tr>
                   {[

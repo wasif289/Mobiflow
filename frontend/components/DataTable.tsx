@@ -7,17 +7,17 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns3,
-  Download,
   Filter as FilterIcon,
   FilterX,
-  Printer,
   Rows3,
   Search,
   SearchX,
   X,
 } from "lucide-react";
-import { api, ApiError, download, fetchText } from "@/lib/api";
-import { parseCsv, printTable } from "@/lib/export";
+import { api, ApiError, fetchText } from "@/lib/api";
+import { label } from "@/lib/report";
+import { parseCsv } from "@/lib/export";
+import ExportBar from "./ExportBar";
 import { PRESETS, rangeFor } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import PeriodFilter, { type Period } from "./PeriodFilter";
@@ -258,7 +258,7 @@ export default function DataTable<T>(p: Props<T>) {
   }, [res]);
   const start = res ? (res.meta.page - 1) * res.meta.per_page + 1 : 0;
   const inlineActive = Object.values(inline.text).some(Boolean);
-  const cell = dense ? "px-1 py-1.5 text-xs" : "px-2 py-1 text-sm";
+  const cell = dense ? "!py-0" : "";
   const align = (c: Col<T>) =>
     c.align === "right"
       ? "text-right"
@@ -266,32 +266,26 @@ export default function DataTable<T>(p: Props<T>) {
         ? "text-center"
         : "";
 
-  async function exportFile(format: "csv" | "xlsx" | "pdf") {
-    try {
-      if (format === "pdf") {
-        // every filtered row (not just this page), laid out for the print dialog: choose "Save as PDF"
-        const [head = [], ...rows] = parseCsv(
-          await fetchText(`${p.endpoint}?${qs}&export=csv`),
-        );
-        if (!rows.length) return setError("Nothing to export.");
-        return printTable(
-          p.title,
-          head.map((h) => h.charAt(0).toUpperCase() + h.slice(1).replace(/_/g, " ")),
-          rows,
-        );
-      }
-      await download(
-        `${p.endpoint}?${qs}&export=${format}`,
-        `${p.exportName}.${format}`,
-      );
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Export failed.");
-    }
+  /** All filtered rows (not only this page), read from the server's CSV export. */
+  async function report() {
+    const [keys = [], ...rows] = parseCsv(await fetchText(`${p.endpoint}?${qs}&export=csv`));
+    return {
+      title: p.title,
+      file: p.exportName,
+      info: [
+        ...(active.length ? [["Filters", active.map((a) => a.label).join(", ")] as [string, string]] : []),
+        ...(p.dates ? [["Period", period.from || period.to ? `${period.from || "start"} to ${period.to || "today"}` : "All time"] as [string, string]] : []),
+        ...(res && p.chips ? p.chips(res.totals).map((c) => [c.label, c.value] as [string, string]) : []),
+        ["Records", String(rows.length)] as [string, string],
+      ],
+      head: keys.length ? keys.map(label) : cols.map((c) => c.label),
+      rows,
+    };
   }
   return (
-    <div className="space-y-3">
+    <div className="space-y-1.5">
       <div className="no-print flex flex-wrap items-center gap-2">
-        <h1 className="text-xl font-bold tracking-tight">{p.title}</h1>
+        <h1 className="text-base font-bold tracking-tight">{p.title}</h1>
         <div className="ml-auto flex gap-2">{p.actions}</div>
       </div>
 
@@ -453,7 +447,7 @@ export default function DataTable<T>(p: Props<T>) {
           {p.chips(res.totals).map((c) => (
             <Card
               key={c.label}
-              className="flex items-center gap-2 px-3 py-2 text-xs text-muted"
+              className="flex items-center gap-2 px-2 py-1 text-xs text-muted"
             >
               <span
                 className={cn(
@@ -484,8 +478,8 @@ export default function DataTable<T>(p: Props<T>) {
           loading && res && "opacity-60",
         )}
       >
-        <div className="max-h-[68vh] overflow-auto">
-          <table className="w-full table-fixed border-collapse border border-border">
+        <div className="max-h-[72vh] overflow-auto">
+          <table className="data-table w-full table-auto border-collapse border border-border">
             <thead className="sticky top-0 z-10 bg-card text-left text-xs uppercase tracking-wide text-muted shadow-[0_1px_0_var(--border)]">
               <tr>
                 {cols.map((c) => {
@@ -575,7 +569,7 @@ export default function DataTable<T>(p: Props<T>) {
                       <td
                         key={c.key}
                         className={cn(
-                          "whitespace-nowrap tabular-nums truncate border-x border-border first:border-l-0 last:border-r-0",
+                          "max-w-56 whitespace-nowrap tabular-nums truncate border-x border-border first:border-l-0 last:border-r-0",
                           cell,
                           align(c),
                         )}
@@ -619,7 +613,7 @@ export default function DataTable<T>(p: Props<T>) {
                     <td
                       key={c.key}
                       className={cn(
-                        "whitespace-nowrap tabular-nums truncate border-x border-border first:border-l-0 last:border-r-0",
+                        "max-w-56 whitespace-nowrap tabular-nums truncate border-x border-border first:border-l-0 last:border-r-0",
                         cell,
                         align(c),
                       )}
@@ -636,9 +630,8 @@ export default function DataTable<T>(p: Props<T>) {
         </div>
       </Card>
 
-      <div className="no-print flex flex-wrap items-center gap-2 text-sm text-muted">
-      
-        <div className="no-print flex flex-wrap items-center gap-2 text-sm text-muted">
+      <div className="no-print">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
           <span>
             {res && res.meta.total > 0
               ? `Showing ${start}–${start + res.data.length - 1} of ${res.meta.total}`
@@ -657,32 +650,7 @@ export default function DataTable<T>(p: Props<T>) {
             ))}
           </Select>
 
-          {/* Export & Print Buttons Connected */}
-          <Button variant="outline" size="sm" onClick={() => exportFile("csv")}>
-            <Download />
-            CSV
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => exportFile("xlsx")}
-          >
-            <Download />
-            Excel
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            title="Opens the print dialog with every row: choose “Save as PDF”"
-            onClick={() => exportFile("pdf")}
-          >
-            <Download />
-            PDF
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => window.print()}>
-            <Printer />
-            Print
-          </Button>
+          <ExportBar get={report} />
 
           {res && res.meta.last_page > 1 && (
             <div className="ml-auto flex items-center gap-1">
@@ -720,41 +688,6 @@ export default function DataTable<T>(p: Props<T>) {
             </div>
           )}
         </div>
-        {res && res.meta.last_page > 1 && (
-          <div className="ml-auto flex items-center gap-1">
-            <Button
-              variant="outline"
-              size="icon"
-              className="size-8"
-              disabled={page <= 1}
-              onClick={() => setPg({ key: filterKey, page: page - 1 })}
-              aria-label="Previous page"
-            >
-              <ChevronLeft />
-            </Button>
-            {pages.map((n) => (
-              <Button
-                key={n}
-                variant={n === res.meta.page ? "default" : "outline"}
-                size="icon"
-                className="size-8 text-xs"
-                onClick={() => setPg({ key: filterKey, page: n })}
-              >
-                {n}
-              </Button>
-            ))}
-            <Button
-              variant="outline"
-              size="icon"
-              className="size-8"
-              disabled={page >= res.meta.last_page}
-              onClick={() => setPg({ key: filterKey, page: page + 1 })}
-              aria-label="Next page"
-            >
-              <ChevronRight />
-            </Button>
-          </div>
-        )}
       </div>
     </div>
   );

@@ -65,7 +65,7 @@ export default function UserModal({ id, onClose, onSaved }: { id: number | null;
               {Object.entries(meta.presets).map(([n, p]) => <button key={n} type="button" onClick={() => setF({ ...f, permissions: p })} className="h-7 rounded-lg border border-border px-2.5 text-xs hover:bg-bg">{n}</button>)}
               <button type="button" onClick={() => setF({ ...f, permissions: [] })} className="h-7 rounded-lg px-2.5 text-xs text-danger hover:bg-danger/10">Clear</button></div>
             <div className="overflow-x-auto rounded-lg border border-border">
-              <table className="w-full text-sm"><thead className="bg-bg/60 text-xs uppercase text-muted"><tr><th className="px-3 py-2 text-left font-medium">Area</th>{ACTIONS.map((a) => <th key={a} className="px-3 py-2 font-medium">{a}</th>)}</tr></thead>
+              <table className="data-table w-full"><thead className="bg-bg/60 text-xs uppercase text-muted"><tr><th className="px-3 py-2 text-left font-medium">Area</th>{ACTIONS.map((a) => <th key={a} className="px-3 py-2 font-medium">{a}</th>)}</tr></thead>
                 <tbody>{Object.entries(meta.modules).map(([m, acts]) => (
                   <tr key={m} className="border-t border-border"><td className="px-3 py-2 capitalize">{m}</td>
                     {ACTIONS.map((a) => <td key={a} className="px-3 py-2 text-center">{acts.includes(a) &&

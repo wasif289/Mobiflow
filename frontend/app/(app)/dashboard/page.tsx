@@ -14,6 +14,7 @@ import { rangeFor } from '@/lib/dates';
 import { cur, n } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
+import ExportBar from '@/components/ExportBar';
 
 type D = { sales: string; qty_sold: number; purchases: string; expenses: string; in_stock: number; receivable: string; payable: string; profit?: string; net_profit?: string;
   recent: { id: number; invoice_no: string; date: string; customer: string; total: string }[]; trend: { date: string; sales: string; profit?: string }[] };
@@ -88,11 +89,13 @@ export default function Dashboard() {
           </CardContent>
         </Card>
         <Card>
+          <ExportBar className="px-2 pt-1" get={() => ({ title: 'Recent sales', file: 'recent-sales', head: ['Invoice', 'Date', 'Customer', 'Total'],
+            rows: (d?.recent ?? []).map((s) => [s.invoice_no, s.date, s.customer, n(s.total)]) })} />
           <CardHeader><CardTitle>Recent sales</CardTitle><Link href="/sales" className="ml-auto flex items-center gap-0.5 text-xs text-primary">View all<ArrowUpRight className="size-3" /></Link></CardHeader>
           {loading ? <CardContent className="space-y-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-8 w-full" />)}</CardContent>
             : d?.recent.length === 0 ? <CardContent className="py-10 text-center text-sm text-muted">No sales yet.</CardContent>
             : d?.recent.map((s) => (
-              <Link key={s.id} href={`/sales/${s.id}`} className="flex items-center gap-3 border-b border-border px-4 py-3 text-sm transition last:border-0 hover:bg-bg">
+              <Link key={s.id} href={`/sales/${s.id}`} className="flex items-center gap-2 border-b border-border px-2 py-1 text-sm transition last:border-0 hover:bg-bg">
                 <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"><Receipt className="size-4" /></span>
                 <div className="min-w-0 flex-1"><div className="truncate font-medium">{s.customer}</div><div className="text-xs text-muted">{s.invoice_no} · {s.date}</div></div>
                 <b className="tabular-nums">{n(s.total)}</b></Link>))}

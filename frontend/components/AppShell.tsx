@@ -242,7 +242,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     .toUpperCase();
 
   const NavList = ({ narrow }: { narrow: boolean }) => (
-    <nav className="space-y-5">
+    <nav className="space-y-3">
       {GROUPS.map((g) => {
         const visible = g.items.filter((n) => can(n.perm));
         return visible.length === 0 ? null : (
@@ -282,7 +282,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="flex min-h-screen">
+    <div className="app-root flex min-h-screen">
       <aside
         className={cn(
           "sticky top-0 hidden h-screen shrink-0 flex-col border-r border-border bg-sidebar p-3 transition-[width] duration-200 md:flex",
@@ -445,7 +445,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <SubscriptionBanner />
-        <main key={branchId} className="mx-auto max-w-[1600px] p-3 md:p-5">
+        <main key={branchId} className="mx-auto max-w-[1600px] p-2 md:p-3">
           {children}
         </main>
       </div>
