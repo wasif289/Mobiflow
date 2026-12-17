@@ -4,15 +4,19 @@ declare(strict_types=1);
 namespace App\Shared\Http;
 
 use App\Shared\Domain\Money;
+use App\Shared\Exceptions\AppException;
 use Closure;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\{JsonResponse, Request};
 use Illuminate\Support\Facades\DB;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\Response;
 
-/** One engine for every list screen: sort (whitelisted), page size, totals over ALL filtered rows, CSV export. */
+/** One engine for every list screen: sort (whitelisted), page size, totals over ALL filtered rows, CSV and Excel (.xlsx) export. */
 final class ListResponse
 {
+    /** Excel rows are built in memory, so keep a ceiling (Excel itself stops at 1,048,576). */
+    private const XLSX_MAX_ROWS = 100000;
+
     public static function m(int|string|null $minor): string
     {
         return Money::ofMinor((int) $minor)->toDecimal();
@@ -29,7 +33,7 @@ final class ListResponse
      * @param Closure(object):array $totals
      */
     public static function make(Builder $base, Request $r, array $sorts, string $default, string $totalsSql,
-                                Closure $row, Closure $totals, string $file): JsonResponse|StreamedResponse
+                                Closure $row, Closure $totals, string $file): Response
     {
         $base = clone $base;
         self::columnFilters($base, $r, $sorts);
@@ -37,7 +41,28 @@ final class ListResponse
         $dir = $r->query('dir') === 'asc' ? 'ASC' : 'DESC';
         $ordered = (clone $base)->orderByRaw("{$expr} {$dir} NULLS LAST")->orderByRaw('1 DESC');
 
-        if ($r->query('export') === 'csv') {
+        $export = $r->query('export');
+        if ($export !== null && ! in_array($export, ['csv', 'xlsx'], true)) {
+            // never fall through to the JSON page: the browser would save it under a .xlsx / .pdf name
+            throw new AppException(422, 'EXPORT_FORMAT', 'This export format is not supported. Use csv or xlsx.', ['export' => ['csv or xlsx']]);
+        }
+
+        if ($export === 'xlsx') {
+            $head = [];
+            $data = [];
+            foreach ($ordered->limit(self::XLSX_MAX_ROWS)->cursor() as $rec) {
+                $a = $row($rec);
+                unset($a['id']);
+                $head ?: $head = array_map(fn ($k) => ucfirst(str_replace('_', ' ', (string) $k)), array_keys($a));
+                $data[] = array_values($a);
+            }
+            return response(Xlsx::build($head ?: ['No data'], $data, $file), 200, [
+                'Content-Type' => Xlsx::MIME,
+                'Content-Disposition' => 'attachment; filename="' . $file . '-' . now()->format('Ymd-His') . '.xlsx"',
+            ]);
+        }
+
+        if ($export === 'csv') {
             return response()->streamDownload(function () use ($ordered, $row) {
                 $out = fopen('php://output', 'w');
                 fwrite($out, "\xEF\xBB\xBF"); // UTF-8 BOM so Excel shows Urdu/names correctly
@@ -45,8 +70,8 @@ final class ListResponse
                 foreach ($ordered->cursor() as $rec) {
                     $a = $row($rec);
                     unset($a['id']);
-                    $head || fputcsv($out, array_keys($a)) && $head = true;
-                    fputcsv($out, array_values($a));
+                    $head || fputcsv($out, array_keys($a), ',', '"', '') && $head = true;
+                    fputcsv($out, array_values($a), ',', '"', '');
                 }
                 fclose($out);
             }, $file . '-' . now()->format('Ymd-His') . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);

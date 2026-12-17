@@ -8,6 +8,7 @@ import VoucherPrintButtons from "@/components/VoucherPrintButtons";
 import { api, ApiError } from "@/lib/api";
 import { useCan } from "@/lib/can";
 import { rangeFor } from "@/lib/dates";
+import { downloadBlob } from "@/lib/export";
 import { n } from "@/lib/format";
 import { useVoucher } from "@/lib/voucher";
 
@@ -81,16 +82,11 @@ export default function Statement() {
         r.balance,
       ]),
     ];
-    const url = URL.createObjectURL(
-      new Blob(["\uFEFF" + lines.map((l) => l.join(",")).join("\n")], {
-        type: "text/csv",
-      }),
+    downloadBlob(
+      "\uFEFF" + lines.map((l) => l.join(",")).join("\n"),
+      `${type}-${s?.party.name ?? id}-statement.csv`,
+      "text/csv;charset=utf-8;",
     );
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${type}-${s?.party.name ?? id}-statement.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
   }
 
   const ctl =

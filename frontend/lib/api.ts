@@ -1,5 +1,6 @@
 import { usePlatform } from './platform';
 import { useSession } from './session';
+import { downloadBlob } from './export';
 
 export type Problem = {
   title: string; status: number; code: string;
@@ -49,12 +50,17 @@ async function blob(path: string): Promise<Blob> {
   return res.blob();
 }
 
-/** Download a file (e.g. CSV export). */
+/** Download a file (e.g. CSV / Excel export). */
 export async function download(path: string, filename: string): Promise<void> {
-  const url = URL.createObjectURL(await blob(path));
-  const a = document.createElement('a');
-  a.href = url; a.download = filename; a.click();
-  URL.revokeObjectURL(url);
+  const file = await blob(path);
+  // a file export must never be the JSON page: saving that under a .xlsx name gives a corrupt file
+  if (file.type.includes('application/json')) throw new ApiError({ title: 'The server did not send a file. Please try again.', status: 200, code: 'DOWNLOAD_FAILED' });
+  downloadBlob(file, filename, file.type); // anchor kept in the page and the URL revoked late: both are needed for the download to start in every browser
+}
+
+/** Fetch an authenticated text file (e.g. the CSV export) without saving it. */
+export async function fetchText(path: string): Promise<string> {
+  return (await blob(path)).text();
 }
 
 /** Open an authenticated file (e.g. a payment receipt) in a new tab. */

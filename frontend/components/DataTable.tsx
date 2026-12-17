@@ -16,7 +16,8 @@ import {
   SearchX,
   X,
 } from "lucide-react";
-import { api, ApiError, download } from "@/lib/api";
+import { api, ApiError, download, fetchText } from "@/lib/api";
+import { parseCsv, printTable } from "@/lib/export";
 import { PRESETS, rangeFor } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import PeriodFilter, { type Period } from "./PeriodFilter";
@@ -265,19 +266,23 @@ export default function DataTable<T>(p: Props<T>) {
         ? "text-center"
         : "";
 
-  async function exportCsv() {
-    try {
-      await download(`${p.endpoint}?${qs}&export=csv`, `${p.exportName}.csv`);
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Export failed.");
-    }
-  }
   async function exportFile(format: "csv" | "xlsx" | "pdf") {
     try {
-      const ext = format === "xlsx" ? "xlsx" : format === "pdf" ? "pdf" : "csv";
+      if (format === "pdf") {
+        // every filtered row (not just this page), laid out for the print dialog: choose "Save as PDF"
+        const [head = [], ...rows] = parseCsv(
+          await fetchText(`${p.endpoint}?${qs}&export=csv`),
+        );
+        if (!rows.length) return setError("Nothing to export.");
+        return printTable(
+          p.title,
+          head.map((h) => h.charAt(0).toUpperCase() + h.slice(1).replace(/_/g, " ")),
+          rows,
+        );
+      }
       await download(
         `${p.endpoint}?${qs}&export=${format}`,
-        `${p.exportName}.${ext}`,
+        `${p.exportName}.${format}`,
       );
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Export failed.");
@@ -665,7 +670,12 @@ export default function DataTable<T>(p: Props<T>) {
             <Download />
             Excel
           </Button>
-          <Button variant="outline" size="sm" onClick={() => exportFile("pdf")}>
+          <Button
+            variant="outline"
+            size="sm"
+            title="Opens the print dialog with every row: choose “Save as PDF”"
+            onClick={() => exportFile("pdf")}
+          >
             <Download />
             PDF
           </Button>

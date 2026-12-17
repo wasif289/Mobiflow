@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { useCan } from "@/lib/can";
+import { downloadBlob } from "@/lib/export";
 import { cur, n } from "@/lib/format";
 import EditHistory, { type Edit } from "./EditHistory";
 
@@ -242,15 +243,11 @@ export default function PurchaseDetail({ id }: { id: string }) {
       head,
       ...exportRows(),
     ].map((r) => r.map(cell).join(","));
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(
-      new Blob(["\ufeff" + lines.join("\n")], {
-        type: "text/csv;charset=utf-8;",
-      }),
+    downloadBlob(
+      "\ufeff" + lines.join("\n"),
+      `Purchase_${doc.invoice_no}.csv`,
+      "text/csv;charset=utf-8;",
     );
-    a.download = `Purchase_${doc.invoice_no}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
   }
   async function copyTable() {
     try {

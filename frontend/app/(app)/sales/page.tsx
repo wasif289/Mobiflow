@@ -30,10 +30,10 @@ export default function Sales() {
     <DataTable<S> title="Sales" endpoint="/sales" exportName="sales" rowKey={(r) => r.id} cols={cols} dates defaultPeriod="month"
       searchHint="Search invoice, customer or IMEI…" sort={{ key: 'date', dir: 'desc' }}
       filters={[{ name: 'customer_id', label: 'All customers', options: [{ value: '', label: '' }, { value: 'walkin', label: 'Walk-in' }, ...cust] },
-        { name: 'status', label: 'Any payment', options: [{ value: '', label: '' }, { value: 'due', label: 'Has due' }, { value: 'paid', label: 'Fully paid' }] }]}
+      { name: 'status', label: 'Any payment', options: [{ value: '', label: '' }, { value: 'due', label: 'Has due' }, { value: 'paid', label: 'Fully paid' }] }]}
       chips={(t) => [{ label: 'Invoices', value: String(t.count) }, { label: 'Phones', value: n(t.qty), tone: 'text-primary' }, { label: 'Amount', value: n(t.total) },
-        { label: 'Received', value: n(t.received), tone: 'text-success' }, { label: 'Due', value: n(t.due), tone: 'text-danger' },
-        ...(t.profit !== undefined ? [{ label: 'Profit', value: n(t.profit), tone: 'text-success' }] : [])]}
+      { label: 'Received', value: n(t.received), tone: 'text-success' }, { label: 'Due', value: n(t.due), tone: 'text-danger' },
+      ...(t.profit !== undefined ? [{ label: 'Profit', value: n(t.profit), tone: 'text-success' }] : [])]}
       actions={<Link href="/sales/new" className="flex h-9 items-center gap-1 rounded-md bg-primary px-4 text-sm font-semibold text-white"><Plus size={16} /> New sale</Link>} />
   );
 }
