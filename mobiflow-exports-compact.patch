@@ -1,0 +1,2107 @@
+From 5c3ec7845d82d937f92557d047cf29022cd5ba37 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 12:27:39 +0000
+Subject: [PATCH] Unified exports (CSV/Excel/PDF/Print/Copy) with header and
+ footer, compact tables
+
+---
+ .../app/(app)/accounts/[type]/[id]/page.tsx   |  56 ++--
+ frontend/app/(app)/billing/page.tsx           |  15 +-
+ frontend/app/(app)/dashboard/page.tsx         |   5 +-
+ frontend/app/(app)/sales/[id]/print/page.tsx  |   2 +
+ frontend/app/globals.css                      |  15 +-
+ frontend/app/platform/layout.tsx              |   6 +-
+ frontend/app/platform/plans/page.tsx          |   5 +-
+ frontend/app/platform/tenants/[id]/page.tsx   |   4 +-
+ frontend/components/AppShell.tsx              |   6 +-
+ frontend/components/CatalogManager.tsx        |   5 +-
+ frontend/components/DataTable.tsx             | 116 ++------
+ frontend/components/DocDetail.tsx             |  26 +-
+ frontend/components/ExportBar.tsx             |  35 +++
+ frontend/components/PrintFooter.tsx           |  20 ++
+ frontend/components/PurchaseDetail.tsx        |  96 ++-----
+ frontend/components/PurchaseForm.tsx          |   2 +-
+ frontend/components/SaleForm.tsx              |   2 +-
+ frontend/components/VoucherSlip.tsx           |   5 +-
+ frontend/components/admin/BranchesTab.tsx     |   7 +-
+ frontend/components/admin/UserModal.tsx       |   2 +-
+ frontend/components/ui/button.tsx             |   2 +-
+ frontend/components/ui/card.tsx               |   2 +-
+ frontend/components/ui/input.tsx              |   2 +-
+ frontend/components/ui/select.tsx             |   4 +-
+ frontend/lib/api.ts                           |   5 +
+ frontend/lib/export-pdf.ts                    |  36 ---
+ frontend/lib/export.ts                        |  76 -----
+ frontend/lib/report.ts                        | 251 ++++++++++++++++
+ frontend/package-lock.json                    | 269 ++++++++++++++++++
+ frontend/package.json                         |   2 +
+ 30 files changed, 737 insertions(+), 342 deletions(-)
+ create mode 100644 frontend/components/ExportBar.tsx
+ create mode 100644 frontend/components/PrintFooter.tsx
+ delete mode 100644 frontend/lib/export-pdf.ts
+ delete mode 100644 frontend/lib/export.ts
+ create mode 100644 frontend/lib/report.ts
+
+diff --git a/frontend/app/(app)/accounts/[type]/[id]/page.tsx b/frontend/app/(app)/accounts/[type]/[id]/page.tsx
+index 694183c..6633fd5 100644
+--- a/frontend/app/(app)/accounts/[type]/[id]/page.tsx
++++ b/frontend/app/(app)/accounts/[type]/[id]/page.tsx
+@@ -2,7 +2,7 @@
+ import { useCallback, useEffect, useMemo, useState } from "react";
+ import Link from "next/link";
+ import { useParams } from "next/navigation";
+-import { Download, Printer, Search, Wallet } from "lucide-react";
++import { Search, Wallet } from "lucide-react";
+ import PeriodFilter, { type Period } from "@/components/PeriodFilter";
+ import VoucherPrintButtons from "@/components/VoucherPrintButtons";
+ import { api, ApiError } from "@/lib/api";
+@@ -10,6 +10,8 @@ import { useCan } from "@/lib/can";
+ import { rangeFor } from "@/lib/dates";
+ import { n } from "@/lib/format";
+ import { useVoucher } from "@/lib/voucher";
++import ExportBar from "@/components/ExportBar";
++import PrintFooter from "@/components/PrintFooter";
+ 
+ type Row = {
+   id: number;
+@@ -70,33 +72,23 @@ export default function Statement() {
+     [rows],
+   );
+ 
+-  function exportCsv() {
+-    const lines = [
+-      ["Date", "Description", "Debit", "Credit", "Balance"],
+-      ...rows.map((r) => [
+-        r.date,
+-        `"${r.description.replace(/"/g, '""')}"`,
+-        r.debit,
+-        r.credit,
+-        r.balance,
+-      ]),
+-    ];
+-    const url = URL.createObjectURL(
+-      new Blob(["\uFEFF" + lines.map((l) => l.join(",")).join("\n")], {
+-        type: "text/csv",
+-      }),
+-    );
+-    const a = document.createElement("a");
+-    a.href = url;
+-    a.download = `${type}-${s?.party.name ?? id}-statement.csv`;
+-    a.click();
+-    URL.revokeObjectURL(url);
+-  }
++  const report = () => ({
++    title: `${type === "customer" ? "Customer" : "Supplier"} statement: ${s?.party.name ?? ""}`,
++    file: `${type}-${s?.party.name ?? id}-statement`,
++    info: [
++      ["Period", period.from || period.to ? `${period.from || "start"} to ${period.to || "today"}` : "All time"],
++      ["Balance", n(s?.balance)],
++      ["Total debit", n(totals.d)],
++      ["Total credit", n(totals.c)],
++    ] as [string, string][],
++    head: ["Date", "Description", "Debit", "Credit", "Balance"],
++    rows: rows.map((r) => [r.date, r.description, cell(r.debit), cell(r.credit), n(r.balance)]),
++  });
+ 
+   const ctl =
+     "h-9 rounded-lg border border-border bg-bg px-3 text-sm outline-none focus:border-primary";
+   return (
+-    <div className="space-y-3">
++    <div id="print-area" className="space-y-2">
+       <Link href="/accounts" className="no-print text-sm text-muted">
+         ← Accounts
+       </Link>
+@@ -151,23 +143,12 @@ export default function Statement() {
+               className={`${ctl} w-full pl-9`}
+             />
+           </div>
+-          <button
+-            onClick={exportCsv}
+-            className="flex h-9 items-center gap-1 rounded-lg border border-border px-3 text-sm hover:bg-bg"
+-          >
+-            <Download size={14} /> Export CSV
+-          </button>
+-          <button
+-            onClick={() => window.print()}
+-            className="flex h-9 items-center gap-1 rounded-lg border border-border px-3 text-sm hover:bg-bg"
+-          >
+-            <Printer size={14} /> Print
+-          </button>
++          <ExportBar get={report} />
+         </div>
+         <PeriodFilter value={period} onChange={setPeriod} />
+       </div>
+       <div className="overflow-x-auto rounded-xl border border-border bg-card">
+-        <table className="w-full text-sm">
++        <table className="data-table w-full">
+           <thead className="bg-bg/60 text-left text-xs uppercase tracking-wide text-muted">
+             <tr>
+               {["Date", "Description", "Debit", "Credit", "Balance", ""].map(
+@@ -230,6 +211,7 @@ export default function Statement() {
+           )}
+         </table>
+       </div>
++      <PrintFooter />
+     </div>
+   );
+ }
+diff --git a/frontend/app/(app)/billing/page.tsx b/frontend/app/(app)/billing/page.tsx
+index a6610c1..f99db7d 100644
+--- a/frontend/app/(app)/billing/page.tsx
++++ b/frontend/app/(app)/billing/page.tsx
+@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
+ import { X } from 'lucide-react';
+ import { api, ApiError } from '@/lib/api';
+ import { n } from '@/lib/format';
++import ExportBar from '@/components/ExportBar';
+ 
+ type Plan = { id: number; name: string; max_users: number | null; max_branches: number | null; currency: string; price: string; yearly_price: string };
+ type Inv = { id: number; invoice_no: string; date: string; status: string; months: number; amount: string; currency: string; plan: string; payment_status: string | null; payment_method: string | null; review_note: string | null };
+@@ -52,8 +53,8 @@ export default function Billing() {
+   const open = d?.invoices.find((i) => i.status === 'pending' && !review(i));
+   const s = d?.subscription;
+   return (
+-    <div className="space-y-4">
+-      <h1 className="text-xl font-bold">Billing</h1>
++    <div className="space-y-2">
++      <h1 className="text-base font-bold">Billing</h1>
+       {err && <div role="alert" className="rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm text-danger">{err}</div>}
+       {back === 'checking' && <div role="status" className="rounded-lg border border-primary/40 bg-primary/10 p-3 text-sm text-primary">Checking your payment with Safepay…</div>}
+       {back === 'paid' && <div role="status" className="rounded-lg border border-success/40 bg-success/10 p-3 text-sm text-success">Payment received, thank you! Your plan is active.</div>}
+@@ -61,12 +62,12 @@ export default function Billing() {
+       {back === 'failed' && <div role="alert" className="rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm text-danger">The payment did not go through and no money was taken. Please try again, or use another card or wallet.</div>}
+       {back === 'cancelled' && <div role="status" className="rounded-lg border border-border bg-card p-3 text-sm text-muted">Payment cancelled. Nothing was charged. You can pay whenever you are ready.</div>}
+       {s && <div className="grid gap-3 sm:grid-cols-4">{[['Plan', s.plan], ['Status', s.status.replace('_', ' ')], [s.status === 'trial' ? 'Trial ends' : 'Renews / ends', date(s.status === 'trial' ? s.trial_ends_at : s.period_ends_at)]].map(([l, v]) => (
+-        <div key={l} className="rounded-xl border border-border bg-card p-4"><div className="text-sm text-muted">{l}</div><div className="mt-1 text-lg font-bold capitalize">{v}</div></div>))}</div>}
++        <div key={l} className="rounded-xl border border-border bg-card p-2"><div className="text-sm text-muted">{l}</div><div className="mt-1 text-lg font-bold capitalize">{v}</div></div>))}</div>}
+       <div className="flex items-center gap-2"><b className="text-sm">Choose a plan</b>
+         {([1, 12] as const).map((m) => <button key={m} onClick={() => setMonths(m)} className={`h-8 rounded-lg px-3 text-xs font-medium ${months === m ? 'bg-primary text-white' : 'border border-border text-muted'}`}>{m === 1 ? 'Monthly' : 'Yearly'}</button>)}</div>
+-      {d && d.plans.length === 0 && <p className="rounded-xl border border-border bg-card p-4 text-sm text-muted">Plans for your country are not open yet. Please contact us{d.support?.whatsapp ? ` on WhatsApp ${d.support.whatsapp}` : d.support?.email ? ` at ${d.support.email}` : ''} and we’ll set up your subscription.</p>}
++      {d && d.plans.length === 0 && <p className="rounded-xl border border-border bg-card p-2 text-sm text-muted">Plans for your country are not open yet. Please contact us{d.support?.whatsapp ? ` on WhatsApp ${d.support.whatsapp}` : d.support?.email ? ` at ${d.support.email}` : ''} and we’ll set up your subscription.</p>}
+       <div className="grid gap-3 md:grid-cols-3">{d?.plans.map((p) => (
+-        <div key={p.id} className="flex flex-col rounded-xl border border-border bg-card p-4">
++        <div key={p.id} className="flex flex-col rounded-xl border border-border bg-card p-2">
+           <div className="text-lg font-bold">{p.name}</div>
+           <div className="mt-1 text-2xl font-bold text-primary">{p.currency} {n(months === 12 ? p.yearly_price : p.price)}<span className="text-sm font-normal text-muted"> / {months === 12 ? 'year' : 'month'}</span></div>
+           <ul className="my-3 flex-1 space-y-1 text-sm text-muted"><li>{p.max_branches ?? 'Unlimited'} branches</li><li>{p.max_users ?? 'Unlimited'} users</li><li>Unlimited phones, sales and purchases</li></ul>
+@@ -74,7 +75,9 @@ export default function Billing() {
+         </div>))}</div>
+       {open && <div className="flex flex-wrap items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm">You have an unpaid invoice <b>{open.invoice_no}</b> ({open.currency} {n(open.amount)}).
+         <button onClick={() => setPay({ id: open.id, amount: open.amount, currency: open.currency })} className="font-semibold text-primary underline">Pay now</button></div>}
+-      <div className="overflow-x-auto rounded-xl border border-border bg-card"><table className="w-full text-sm">
++      {d && <ExportBar get={() => ({ title: 'Billing invoices', file: 'billing-invoices', head: ['Invoice', 'Date', 'Plan', 'Period', 'Amount', 'Status'],
++        rows: d.invoices.map((i) => [i.invoice_no, i.date, i.plan, i.months === 12 ? 'Yearly' : 'Monthly', `${i.currency} ${n(i.amount)}`, review(i) ? 'Under review' : i.status]) })} />}
++      <div className="overflow-x-auto rounded-xl border border-border bg-card"><table className="data-table w-full">
+         <thead className="bg-bg/60 text-left text-xs uppercase text-muted"><tr>{['Invoice', 'Date', 'Plan', 'Period', 'Amount', 'Status'].map((h) => <th key={h} className="px-4 py-2.5 font-medium">{h}</th>)}</tr></thead>
+         <tbody>{d?.invoices.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-muted">No invoices yet.</td></tr>}
+           {d?.invoices.map((i) => { const st = review(i) ? 'pending' : i.status === 'pending' && i.payment_status === 'rejected' ? 'rejected' : i.status;
+diff --git a/frontend/app/(app)/dashboard/page.tsx b/frontend/app/(app)/dashboard/page.tsx
+index c8077c9..aacf08a 100644
+--- a/frontend/app/(app)/dashboard/page.tsx
++++ b/frontend/app/(app)/dashboard/page.tsx
+@@ -14,6 +14,7 @@ import { rangeFor } from '@/lib/dates';
+ import { cur, n } from '@/lib/format';
+ import { useSession } from '@/lib/session';
+ import { cn } from '@/lib/utils';
++import ExportBar from '@/components/ExportBar';
+ 
+ type D = { sales: string; qty_sold: number; purchases: string; expenses: string; in_stock: number; receivable: string; payable: string; profit?: string; net_profit?: string;
+   recent: { id: number; invoice_no: string; date: string; customer: string; total: string }[]; trend: { date: string; sales: string; profit?: string }[] };
+@@ -88,11 +89,13 @@ export default function Dashboard() {
+           </CardContent>
+         </Card>
+         <Card>
++          <ExportBar className="px-2 pt-1" get={() => ({ title: 'Recent sales', file: 'recent-sales', head: ['Invoice', 'Date', 'Customer', 'Total'],
++            rows: (d?.recent ?? []).map((s) => [s.invoice_no, s.date, s.customer, n(s.total)]) })} />
+           <CardHeader><CardTitle>Recent sales</CardTitle><Link href="/sales" className="ml-auto flex items-center gap-0.5 text-xs text-primary">View all<ArrowUpRight className="size-3" /></Link></CardHeader>
+           {loading ? <CardContent className="space-y-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-8 w-full" />)}</CardContent>
+             : d?.recent.length === 0 ? <CardContent className="py-10 text-center text-sm text-muted">No sales yet.</CardContent>
+             : d?.recent.map((s) => (
+-              <Link key={s.id} href={`/sales/${s.id}`} className="flex items-center gap-3 border-b border-border px-4 py-3 text-sm transition last:border-0 hover:bg-bg">
++              <Link key={s.id} href={`/sales/${s.id}`} className="flex items-center gap-2 border-b border-border px-2 py-1 text-sm transition last:border-0 hover:bg-bg">
+                 <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"><Receipt className="size-4" /></span>
+                 <div className="min-w-0 flex-1"><div className="truncate font-medium">{s.customer}</div><div className="text-xs text-muted">{s.invoice_no} · {s.date}</div></div>
+                 <b className="tabular-nums">{n(s.total)}</b></Link>))}
+diff --git a/frontend/app/(app)/sales/[id]/print/page.tsx b/frontend/app/(app)/sales/[id]/print/page.tsx
+index 9470385..24e89a3 100644
+--- a/frontend/app/(app)/sales/[id]/print/page.tsx
++++ b/frontend/app/(app)/sales/[id]/print/page.tsx
+@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
+ import { Printer } from 'lucide-react';
+ import { api, ApiError } from '@/lib/api';
+ import { n } from '@/lib/format';
++import PrintFooter from '@/components/PrintFooter';
+ 
+ type Sale = { invoice_no: string; sale_date: string; customer: string | null; total: string; received: string; due: string; items: { imei: string; model: string; price: string; returned: boolean }[] };
+ type Shop = { name: string; phone: string | null; address: string | null; footer: string | null };
+@@ -47,6 +48,7 @@ export default function PrintSale() {
+             <div>Total <b>{n(sale.total)}</b></div><div>Received {n(sale.received)}</div>{Number(sale.due) > 0 && <div className="font-bold">Balance due {n(sale.due)}</div>}</div>
+           {shop?.footer && <p className="mt-3 text-center">{shop.footer}</p>}
+           <p className="mt-2 text-center text-[0.9em] opacity-70">Thank you!</p>
++          <PrintFooter />
+         </article>)}
+     </div>
+   );
+diff --git a/frontend/app/globals.css b/frontend/app/globals.css
+index 53ae7e1..7c5cf68 100644
+--- a/frontend/app/globals.css
++++ b/frontend/app/globals.css
+@@ -99,4 +99,17 @@ body {
+ 
+ .ag-theme-alpine .ag-row {
+   border-bottom: 1px solid var(--border) !important;
+-}
+\ No newline at end of file
++}
++/* Compact app screens (login and public pages keep their normal size). Tune the size here. */
++html:has(.app-root) {
++  font-size: 14px;
++}
++body:has(.app-root) {
++  font-family: var(--font-inter), system-ui, sans-serif;
++}
++.data-table th,
++.data-table td {
++  padding: 3px 8px;
++  font-size: 12px;
++  line-height: 1.35;
++}
+diff --git a/frontend/app/platform/layout.tsx b/frontend/app/platform/layout.tsx
+index 924c0dd..4b8ec7d 100644
+--- a/frontend/app/platform/layout.tsx
++++ b/frontend/app/platform/layout.tsx
+@@ -49,7 +49,7 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
+   const nav = (
+     <nav className="flex flex-col gap-0.5">
+       {NAV.map(([h, l, Icon]) => (
+-        <Link key={h} href={h} onClick={() => setOpen(false)} className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm ${active(h) ? 'bg-primary text-white' : 'text-muted hover:bg-bg hover:text-text'}`}>
++        <Link key={h} href={h} onClick={() => setOpen(false)} className={`flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm ${active(h) ? 'bg-primary text-white' : 'text-muted hover:bg-bg hover:text-text'}`}>
+           <Icon size={16} /> {l}
+         </Link>))}
+     </nav>
+@@ -60,7 +60,7 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
+   );
+ 
+   return (
+-    <div className="min-h-screen md:grid md:grid-cols-[220px_1fr]">
++    <div className="app-root min-h-screen md:grid md:grid-cols-[220px_1fr]">
+       <aside className="no-print hidden border-r border-border bg-sidebar p-3 md:flex md:min-h-screen md:flex-col">
+         <div className="mb-4 px-3 pt-1"><b className="text-primary">{me?.product_name ?? 'MobiFlow'}</b><div className="text-xs text-muted">Super admin</div></div>
+         {nav}
+@@ -77,7 +77,7 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
+             {nav}{signOutBtn}
+           </div>
+         </div>)}
+-      <main className="min-w-0 p-3 md:p-5">{children}</main>
++      <main className="min-w-0 p-2 md:p-3">{children}</main>
+     </div>
+   );
+ }
+diff --git a/frontend/app/platform/plans/page.tsx b/frontend/app/platform/plans/page.tsx
+index 0fd7786..d269289 100644
+--- a/frontend/app/platform/plans/page.tsx
++++ b/frontend/app/platform/plans/page.tsx
+@@ -2,6 +2,7 @@
+ import { useCallback, useEffect, useState } from 'react';
+ import { api, ApiError } from '@/lib/api';
+ import { n } from '@/lib/format';
++import ExportBar from '@/components/ExportBar';
+ 
+ type Plan = { id: number; code: string; name: string; max_users: number | null; max_branches: number | null; price: string; yearly_price: string | null; price_usd: string | null; yearly_price_usd: string | null; is_active: boolean; sort_order: number };
+ const blank = { code: '', name: '', max_users: '', max_branches: '', price: '', yearly_price: '', price_usd: '', yearly_price_usd: '', is_active: true, sort_order: '0' };
+@@ -28,7 +29,9 @@ export default function Plans() {
+       {msg && <div role="status" className="rounded-lg border border-success/40 bg-success/10 p-3 text-sm text-success">{msg}</div>}
+       <section className="space-y-3"><h1 className="text-xl font-bold">Plans</h1>
+         <p className="text-sm text-muted">Shops in Pakistan pay the PKR price. Shops in every other country pay the USD price; a plan without a USD price is not offered to them.</p>
+-        <div className="overflow-x-auto rounded-xl border border-border bg-card"><table className="w-full text-sm">
++        <ExportBar get={() => ({ title: 'Plans', file: 'plans', head: ['Plan', 'Branches', 'Users', 'Monthly (PKR)', 'Yearly (PKR)', 'Monthly (USD)', 'Yearly (USD)', 'Status'],
++          rows: plans.map((p) => [p.name, p.max_branches ?? 'Unlimited', p.max_users ?? 'Unlimited', n(p.price), n(p.yearly_price), n(p.price_usd), n(p.yearly_price_usd), p.is_active ? 'Active' : 'Hidden']) })} />
++        <div className="overflow-x-auto rounded-xl border border-border bg-card"><table className="data-table w-full">
+           <thead className="bg-bg/60 text-left text-xs uppercase text-muted"><tr>{['Plan', 'Branches', 'Users', 'Monthly (PKR)', 'Yearly (PKR)', 'Monthly (USD)', 'Yearly (USD)', 'Status', ''].map((h) => <th key={h} className="px-4 py-2.5 font-medium">{h}</th>)}</tr></thead>
+           <tbody>{plans.map((p) => (<tr key={p.id} className="border-t border-border"><td className="px-4 py-2.5"><b>{p.name}</b> <span className="text-xs text-muted">{p.code}</span></td><td className="px-4 py-2.5">{p.max_branches ?? '∞'}</td><td className="px-4 py-2.5">{p.max_users ?? '∞'}</td>
+             <td className="px-4 py-2.5 tabular-nums">{n(p.price)}</td><td className="px-4 py-2.5 tabular-nums">{p.yearly_price ? n(p.yearly_price) : '—'}</td>
+diff --git a/frontend/app/platform/tenants/[id]/page.tsx b/frontend/app/platform/tenants/[id]/page.tsx
+index e956992..fdd4adf 100644
+--- a/frontend/app/platform/tenants/[id]/page.tsx
++++ b/frontend/app/platform/tenants/[id]/page.tsx
+@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
+ import { n } from '@/lib/format';
+ import { useSession, type User } from '@/lib/session';
+ import { Alert, Badge, Card, Field, Stat, btnGhost, btnPrimary, btnSm, ctl, day, fieldError, when } from '@/components/platform/ui';
++import ExportBar from '@/components/ExportBar';
+ 
+ type D = {
+   shop: { id: number; name: string; slug: string; status: string; created: string; country: string; currency: string; timezone: string; billing_currency: string; trial_ends_at: string | null; period_ends_at: string | null; phone: string | null; address: string | null; note: string; limit_overrides: { max_users?: number; max_branches?: number } };
+@@ -114,7 +115,8 @@ export default function ShopDetail() {
+             <button disabled={busy} className={`${btnPrimary} sm:mb-5`}>Raise invoice</button>
+           </form>)}
+         {d.invoices.length === 0 ? <p className="text-sm text-muted">No invoices yet.</p> : (
+-          <div className="overflow-x-auto"><table className="w-full text-sm">
++          <div className="overflow-x-auto"><ExportBar className="mb-1" get={() => ({ title: 'Shop invoices', file: 'shop-invoices', info: [['Shop', s.name]], head: ['Invoice', 'Date', 'Plan', 'Months', 'Amount', 'Status'],
++            rows: d.invoices.map((i) => [i.invoice_no, i.date, i.plan, i.months, `${i.currency} ${n(i.amount)}`, i.status]) })} /><table className="data-table w-full">
+             <thead className="text-left text-xs text-muted"><tr><th className="py-1.5 pr-3 font-medium">Invoice</th><th className="pr-3 font-medium">Date</th><th className="pr-3 text-right font-medium">Amount</th><th className="pr-3 font-medium">Status</th><th /></tr></thead>
+             <tbody>{d.invoices.map((i) => (
+               <tr key={i.id} className="border-t border-border">
+diff --git a/frontend/components/AppShell.tsx b/frontend/components/AppShell.tsx
+index d087bed..e54f57b 100644
+--- a/frontend/components/AppShell.tsx
++++ b/frontend/components/AppShell.tsx
+@@ -242,7 +242,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
+     .toUpperCase();
+ 
+   const NavList = ({ narrow }: { narrow: boolean }) => (
+-    <nav className="space-y-5">
++    <nav className="space-y-3">
+       {GROUPS.map((g) => {
+         const visible = g.items.filter((n) => can(n.perm));
+         return visible.length === 0 ? null : (
+@@ -282,7 +282,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
+   );
+ 
+   return (
+-    <div className="flex min-h-screen">
++    <div className="app-root flex min-h-screen">
+       <aside
+         className={cn(
+           "sticky top-0 hidden h-screen shrink-0 flex-col border-r border-border bg-sidebar p-3 transition-[width] duration-200 md:flex",
+@@ -445,7 +445,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
+           </div>
+         </header>
+         <SubscriptionBanner />
+-        <main key={branchId} className="mx-auto max-w-[1600px] p-3 md:p-5">
++        <main key={branchId} className="mx-auto max-w-[1600px] p-2 md:p-3">
+           {children}
+         </main>
+       </div>
+diff --git a/frontend/components/CatalogManager.tsx b/frontend/components/CatalogManager.tsx
+index 106f0b2..2928c51 100644
+--- a/frontend/components/CatalogManager.tsx
++++ b/frontend/components/CatalogManager.tsx
+@@ -2,6 +2,7 @@
+ import { useCallback, useEffect, useState } from 'react';
+ import { Trash2 } from 'lucide-react';
+ import { api, ApiError } from '@/lib/api';
++import ExportBar from './ExportBar';
+ 
+ type Row = { id: number; name: string; brand?: { name: string }; device_model?: { name: string } };
+ export type Cfg = { key: string; label: string; parent?: { resource: string; field: string; label: string } };
+@@ -57,11 +58,13 @@ export default function CatalogManager({ cfg }: { cfg: Cfg }) {
+         <input value={name} onChange={(e) => setName(e.target.value)} placeholder={`New ${cfg.label.toLowerCase().replace(/s$/, '')}`} className={`${input} min-w-48 flex-1`} required />
+         <button className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white">Add</button>
+       </form>
++      <ExportBar get={() => ({ title: cfg.label, file: `catalog-${cfg.key}`, head: cfg.parent ? ['#', 'Name', cfg.parent.label] : ['#', 'Name'],
++        rows: rows.map((r, i) => [i + 1, r.name, ...(cfg.parent ? [(r.brand ?? r.device_model)?.name ?? ''] : [])]) })} />
+       <div className="rounded-xl border border-border bg-card">
+         {loading ? <p className="p-4 text-sm text-muted">Loading…</p>
+           : rows.length === 0 ? <p className="p-4 text-sm text-muted">Nothing here yet. Add the first one above.</p>
+           : rows.map((r) => (
+-            <div key={r.id} className="flex items-center gap-3 border-b border-border px-4 py-2 last:border-0">
++            <div key={r.id} className="flex items-center gap-2 border-b border-border px-2 py-0.5 last:border-0">
+               <span className="flex-1 text-sm">{r.name}
+                 {(r.brand ?? r.device_model) && <span className="ml-2 text-xs text-muted">{(r.brand ?? r.device_model)!.name}</span>}
+               </span>
+diff --git a/frontend/components/DataTable.tsx b/frontend/components/DataTable.tsx
+index d35c9fc..d04e5c9 100644
+--- a/frontend/components/DataTable.tsx
++++ b/frontend/components/DataTable.tsx
+@@ -7,16 +7,16 @@ import {
+   ChevronLeft,
+   ChevronRight,
+   Columns3,
+-  Download,
+   Filter as FilterIcon,
+   FilterX,
+-  Printer,
+   Rows3,
+   Search,
+   SearchX,
+   X,
+ } from "lucide-react";
+-import { api, ApiError, download } from "@/lib/api";
++import { api, ApiError, downloadText } from "@/lib/api";
++import { label, parseCsv } from "@/lib/report";
++import ExportBar from "./ExportBar";
+ import { PRESETS, rangeFor } from "@/lib/dates";
+ import { cn } from "@/lib/utils";
+ import PeriodFilter, { type Period } from "./PeriodFilter";
+@@ -257,7 +257,7 @@ export default function DataTable<T>(p: Props<T>) {
+   }, [res]);
+   const start = res ? (res.meta.page - 1) * res.meta.per_page + 1 : 0;
+   const inlineActive = Object.values(inline.text).some(Boolean);
+-  const cell = dense ? "px-1 py-1.5 text-xs" : "px-2 py-1 text-sm";
++  const cell = dense ? "!py-0" : "";
+   const align = (c: Col<T>) =>
+     c.align === "right"
+       ? "text-right"
+@@ -265,28 +265,26 @@ export default function DataTable<T>(p: Props<T>) {
+         ? "text-center"
+         : "";
+ 
+-  async function exportCsv() {
+-    try {
+-      await download(`${p.endpoint}?${qs}&export=csv`, `${p.exportName}.csv`);
+-    } catch (e) {
+-      setError(e instanceof ApiError ? e.message : "Export failed.");
+-    }
+-  }
+-  async function exportFile(format: "csv" | "xlsx" | "pdf") {
+-    try {
+-      const ext = format === "xlsx" ? "xlsx" : format === "pdf" ? "pdf" : "csv";
+-      await download(
+-        `${p.endpoint}?${qs}&export=${format}`,
+-        `${p.exportName}.${ext}`,
+-      );
+-    } catch (e) {
+-      setError(e instanceof ApiError ? e.message : "Export failed.");
+-    }
++  /** All filtered rows (not only this page), read from the server's CSV export. */
++  async function report() {
++    const [keys = [], ...rows] = parseCsv(await downloadText(`${p.endpoint}?${qs}&export=csv`));
++    return {
++      title: p.title,
++      file: p.exportName,
++      info: [
++        ...(active.length ? [["Filters", active.map((a) => a.label).join(", ")] as [string, string]] : []),
++        ...(p.dates ? [["Period", period.from || period.to ? `${period.from || "start"} to ${period.to || "today"}` : "All time"] as [string, string]] : []),
++        ...(res && p.chips ? p.chips(res.totals).map((c) => [c.label, c.value] as [string, string]) : []),
++        ["Records", String(rows.length)] as [string, string],
++      ],
++      head: keys.length ? keys.map(label) : cols.map((c) => c.label),
++      rows,
++    };
+   }
+   return (
+-    <div className="space-y-3">
++    <div className="space-y-1.5">
+       <div className="no-print flex flex-wrap items-center gap-2">
+-        <h1 className="text-xl font-bold tracking-tight">{p.title}</h1>
++        <h1 className="text-base font-bold tracking-tight">{p.title}</h1>
+         <div className="ml-auto flex gap-2">{p.actions}</div>
+       </div>
+ 
+@@ -448,7 +446,7 @@ export default function DataTable<T>(p: Props<T>) {
+           {p.chips(res.totals).map((c) => (
+             <Card
+               key={c.label}
+-              className="flex items-center gap-2 px-3 py-2 text-xs text-muted"
++              className="flex items-center gap-2 px-2 py-1 text-xs text-muted"
+             >
+               <span
+                 className={cn(
+@@ -479,8 +477,8 @@ export default function DataTable<T>(p: Props<T>) {
+           loading && res && "opacity-60",
+         )}
+       >
+-        <div className="max-h-[68vh] overflow-auto">
+-          <table className="w-full table-fixed border-collapse border border-border">
++        <div className="max-h-[72vh] overflow-auto">
++          <table className="data-table w-full table-auto border-collapse border border-border">
+             <thead className="sticky top-0 z-10 bg-card text-left text-xs uppercase tracking-wide text-muted shadow-[0_1px_0_var(--border)]">
+               <tr>
+                 {cols.map((c) => {
+@@ -570,7 +568,7 @@ export default function DataTable<T>(p: Props<T>) {
+                       <td
+                         key={c.key}
+                         className={cn(
+-                          "whitespace-nowrap tabular-nums truncate border-x border-border first:border-l-0 last:border-r-0",
++                          "max-w-56 whitespace-nowrap tabular-nums truncate border-x border-border first:border-l-0 last:border-r-0",
+                           cell,
+                           align(c),
+                         )}
+@@ -614,7 +612,7 @@ export default function DataTable<T>(p: Props<T>) {
+                     <td
+                       key={c.key}
+                       className={cn(
+-                        "whitespace-nowrap tabular-nums truncate border-x border-border first:border-l-0 last:border-r-0",
++                        "max-w-56 whitespace-nowrap tabular-nums truncate border-x border-border first:border-l-0 last:border-r-0",
+                         cell,
+                         align(c),
+                       )}
+@@ -631,9 +629,8 @@ export default function DataTable<T>(p: Props<T>) {
+         </div>
+       </Card>
+ 
+-      <div className="no-print flex flex-wrap items-center gap-2 text-sm text-muted">
+-      
+-        <div className="no-print flex flex-wrap items-center gap-2 text-sm text-muted">
++      <div className="no-print">
++        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+           <span>
+             {res && res.meta.total > 0
+               ? `Showing ${start}–${start + res.data.length - 1} of ${res.meta.total}`
+@@ -652,27 +649,7 @@ export default function DataTable<T>(p: Props<T>) {
+             ))}
+           </Select>
+ 
+-          {/* Export & Print Buttons Connected */}
+-          <Button variant="outline" size="sm" onClick={() => exportFile("csv")}>
+-            <Download />
+-            CSV
+-          </Button>
+-          <Button
+-            variant="outline"
+-            size="sm"
+-            onClick={() => exportFile("xlsx")}
+-          >
+-            <Download />
+-            Excel
+-          </Button>
+-          <Button variant="outline" size="sm" onClick={() => exportFile("pdf")}>
+-            <Download />
+-            PDF
+-          </Button>
+-          <Button variant="outline" size="sm" onClick={() => window.print()}>
+-            <Printer />
+-            Print
+-          </Button>
++          <ExportBar get={report} />
+ 
+           {res && res.meta.last_page > 1 && (
+             <div className="ml-auto flex items-center gap-1">
+@@ -710,41 +687,6 @@ export default function DataTable<T>(p: Props<T>) {
+             </div>
+           )}
+         </div>
+-        {res && res.meta.last_page > 1 && (
+-          <div className="ml-auto flex items-center gap-1">
+-            <Button
+-              variant="outline"
+-              size="icon"
+-              className="size-8"
+-              disabled={page <= 1}
+-              onClick={() => setPg({ key: filterKey, page: page - 1 })}
+-              aria-label="Previous page"
+-            >
+-              <ChevronLeft />
+-            </Button>
+-            {pages.map((n) => (
+-              <Button
+-                key={n}
+-                variant={n === res.meta.page ? "default" : "outline"}
+-                size="icon"
+-                className="size-8 text-xs"
+-                onClick={() => setPg({ key: filterKey, page: n })}
+-              >
+-                {n}
+-              </Button>
+-            ))}
+-            <Button
+-              variant="outline"
+-              size="icon"
+-              className="size-8"
+-              disabled={page >= res.meta.last_page}
+-              onClick={() => setPg({ key: filterKey, page: page + 1 })}
+-              aria-label="Next page"
+-            >
+-              <ChevronRight />
+-            </Button>
+-          </div>
+-        )}
+       </div>
+     </div>
+   );
+diff --git a/frontend/components/DocDetail.tsx b/frontend/components/DocDetail.tsx
+index 216a5ba..3a956a0 100644
+--- a/frontend/components/DocDetail.tsx
++++ b/frontend/components/DocDetail.tsx
+@@ -5,6 +5,8 @@ import { api, ApiError } from "@/lib/api";
+ import { Pencil } from "lucide-react";
+ import { useCan } from "@/lib/can";
+ import EditHistory, { type Edit } from "./EditHistory";
++import ExportBar from "./ExportBar";
++import PrintFooter from "./PrintFooter";
+ 
+ type Item = {
+   imei: string;
+@@ -106,12 +108,26 @@ export default function DocDetail({
+     }
+   }
+ 
++  const report = () => ({
++    title: `${kind === "sale" ? "Sale" : "Purchase"} ${doc?.invoice_no ?? ""}`,
++    file: `${kind}-${doc?.invoice_no ?? id}`,
++    info: [
++      [kind === "sale" ? "Customer" : "Supplier", doc?.supplier ?? doc?.customer ?? "Walk-in"],
++      ["Date", doc?.purchase_date ?? doc?.sale_date ?? ""],
++      ["Total", fmt(doc?.total)],
++      [kind === "purchase" ? "Paid" : "Received", fmt(doc?.paid ?? doc?.received)],
++      ["Due", fmt(doc?.due)],
++    ] as [string, string][],
++    head: ["IMEI", "Mobile", kind === "sale" ? "Price" : "Cost", "Status"],
++    rows: (doc?.items ?? []).map((i) => [i.imei, i.model, fmt(i.cost ?? i.price), label(i)]),
++  });
++
+   const imeiErrors =
+     error instanceof ApiError ? error.problem.errors?.imei : undefined;
+   const input =
+     "rounded-lg border border-border bg-bg px-3 py-2 text-sm outline-none focus:border-primary";
+   return (
+-    <div id="print-area" className="space-y-4">
++    <div id="print-area" className="space-y-2">
+       <div className="no-print flex items-center">
+         <Link href={base} className="text-sm text-muted">
+           ← {kind === "purchase" ? "Purchases" : "Sales"}
+@@ -126,9 +142,9 @@ export default function DocDetail({
+         )}
+       </div>
+       {doc && (
+-        <div className="rounded-xl border border-border bg-card p-4">
++        <div className="rounded-xl border border-border bg-card p-2">
+           <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+-            <h1 className="text-xl font-bold">{doc.invoice_no}</h1>
++            <h1 className="text-base font-bold">{doc.invoice_no}</h1>
+             <span className="text-sm text-muted">
+               {doc.purchase_date ?? doc.sale_date} ·{" "}
+               {doc.supplier ?? doc.customer ?? "Walk-in"}
+@@ -142,6 +158,7 @@ export default function DocDetail({
+           </div>
+         </div>
+       )}
++      {doc && <ExportBar get={report} />}
+       {done && (
+         <div
+           role="status"
+@@ -170,7 +187,7 @@ export default function DocDetail({
+         {doc?.items.map((i) => (
+           <label
+             key={i.imei}
+-            className="flex items-center gap-3 border-b border-border px-4 py-2 last:border-0"
++            className="flex items-center gap-3 border-b border-border px-2 py-1 last:border-0"
+           >
+             {canReturn && (
+               <input
+@@ -193,6 +210,7 @@ export default function DocDetail({
+         ))}
+       </div>
+       <EditHistory items={doc?.history} />
++      <PrintFooter />
+       {canReturn && doc && (
+         <div className="no-print flex flex-wrap gap-2">
+           <input
+diff --git a/frontend/components/ExportBar.tsx b/frontend/components/ExportBar.tsx
+new file mode 100644
+index 0000000..55b31cb
+--- /dev/null
++++ b/frontend/components/ExportBar.tsx
+@@ -0,0 +1,35 @@
++'use client';
++import { useState } from 'react';
++import { Copy, FileDown, FileSpreadsheet, FileText, Printer } from 'lucide-react';
++import { runReport, type Report, type ReportKind } from '@/lib/report';
++import { cn } from '@/lib/utils';
++
++const BUTTONS: [ReportKind, string, typeof Copy][] = [
++  ['csv', 'CSV', FileText], ['excel', 'Excel', FileSpreadsheet], ['pdf', 'PDF', FileDown], ['print', 'Print', Printer], ['copy', 'Copy', Copy],
++];
++
++/** The same five buttons for every table. `get` builds the report when a button is pressed. */
++export default function ExportBar({ get, className }: { get: () => Report | Promise<Report>; className?: string }) {
++  const [busy, setBusy] = useState<ReportKind | null>(null);
++  const [note, setNote] = useState('');
++  async function run(kind: ReportKind) {
++    setBusy(kind); setNote('');
++    try {
++      await runReport(kind, await get());
++      if (kind === 'copy') { setNote('Copied!'); setTimeout(() => setNote(''), 1500); }
++    } catch (e) {
++      setNote(e instanceof Error ? e.message : 'Export failed.');
++    } finally { setBusy(null); }
++  }
++  return (
++    <div className={cn('no-print flex flex-wrap items-center gap-1', className)}>
++      {BUTTONS.map(([kind, name, Icon]) => (
++        <button key={kind} type="button" disabled={busy !== null} onClick={() => run(kind)}
++          className="flex h-7 items-center gap-1 rounded-md border border-border bg-card px-2 text-xs hover:bg-bg disabled:opacity-50">
++          <Icon className="size-3.5" />{name}
++        </button>
++      ))}
++      {note && <span role="status" className="text-xs text-muted">{note}</span>}
++    </div>
++  );
++}
+diff --git a/frontend/components/PrintFooter.tsx b/frontend/components/PrintFooter.tsx
+new file mode 100644
+index 0000000..c028f52
+--- /dev/null
++++ b/frontend/components/PrintFooter.tsx
+@@ -0,0 +1,20 @@
++'use client';
++import { useEffect, useState } from 'react';
++import { DEVELOPER, NOTICE, userLine } from '@/lib/report';
++
++/** Shown only on paper, under pages that are printed as they are (bills, statements, invoices). */
++export default function PrintFooter() {
++  const [lines, setLines] = useState<[string, string][]>([]);
++  useEffect(() => {
++    const fill = () => setLines(userLine());
++    fill();
++    window.addEventListener('beforeprint', fill);
++    return () => window.removeEventListener('beforeprint', fill);
++  }, []);
++  return (
++    <div className="mt-2 hidden flex-wrap justify-between gap-2 border-t border-black pt-1 text-[9px] leading-tight text-black print:flex">
++      <div>{lines.map(([k, v]) => `${k}: ${v}`).join('  |  ')}</div>
++      <div className="ml-auto text-right text-[8px]">{NOTICE}<br />{DEVELOPER}</div>
++    </div>
++  );
++}
+diff --git a/frontend/components/PurchaseDetail.tsx b/frontend/components/PurchaseDetail.tsx
+index 7e7490c..41bf233 100644
+--- a/frontend/components/PurchaseDetail.tsx
++++ b/frontend/components/PurchaseDetail.tsx
+@@ -3,12 +3,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
+ import Link from "next/link";
+ import {
+   ArrowLeft,
+-  Copy,
+-  FileDown,
+   Pencil,
+   Printer,
+   Search,
+-  Table2,
+   Undo2,
+   X,
+ } from "lucide-react";
+@@ -16,6 +13,8 @@ import { api, ApiError } from "@/lib/api";
+ import { useCan } from "@/lib/can";
+ import { cur, n } from "@/lib/format";
+ import EditHistory, { type Edit } from "./EditHistory";
++import ExportBar from "./ExportBar";
++import PrintFooter from "./PrintFooter";
+ 
+ type Item = {
+   imei: string;
+@@ -64,8 +63,6 @@ const today = () => new Date().toISOString().slice(0, 10);
+ 
+ const ctl =
+   "h-9 rounded-lg border border-border bg-bg px-3 text-sm outline-none focus:border-primary";
+-const tool =
+-  "flex h-8 items-center gap-1.5 rounded-md border border-border bg-bg px-3 text-xs font-medium hover:opacity-80";
+ 
+ /** Wraps the matching part of `text` in <mark>. */
+ function Hit({ text, q }: { text: string | null | undefined; q: string }) {
+@@ -116,7 +113,6 @@ export default function PurchaseDetail({ id }: { id: string }) {
+   const [rdate, setRdate] = useState(today());
+   const [busy, setBusy] = useState(false);
+   const [mErr, setMErr] = useState<ApiError | string | null>(null);
+-  const [copied, setCopied] = useState(false);
+ 
+   const load = useCallback(() => {
+     api<Doc>(`/purchases/${id}`)
+@@ -227,52 +223,30 @@ export default function PurchaseDetail({ id }: { id: string }) {
+     ...(hasCost ? ["Cost price"] : []),
+     "Status",
+   ];
+-  function exportCSV() {
+-    if (!doc) return;
+-    const cell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+-    const lines = [
+-      ["Purchase", doc.invoice_no],
+-      ["Supplier", doc.supplier ?? ""],
+-      ["Date", dmy(doc.purchase_date)],
+-      ["Created by", doc.created_by ?? ""],
+-      ["Total", doc.total],
+-      ["Paid", doc.paid],
+-      ["Due", doc.due],
+-      [],
+-      head,
+-      ...exportRows(),
+-    ].map((r) => r.map(cell).join(","));
+-    const a = document.createElement("a");
+-    a.href = URL.createObjectURL(
+-      new Blob(["\ufeff" + lines.join("\n")], {
+-        type: "text/csv;charset=utf-8;",
+-      }),
+-    );
+-    a.download = `Purchase_${doc.invoice_no}.csv`;
+-    a.click();
+-    URL.revokeObjectURL(a.href);
+-  }
+-  async function copyTable() {
+-    try {
+-      await navigator.clipboard.writeText(
+-        [head, ...exportRows()].map((r) => r.join("\t")).join("\n"),
+-      );
+-      setCopied(true);
+-      setTimeout(() => setCopied(false), 1500);
+-    } catch {
+-      setError("Copy is blocked by the browser (needs https).");
+-    }
+-  }
++  const report = () => ({
++    title: `Purchase ${doc?.invoice_no ?? ""}`,
++    file: `Purchase-${doc?.invoice_no ?? id}`,
++    info: [
++      ["Supplier", doc?.supplier ?? "—"],
++      ["Date", doc ? dmy(doc.purchase_date) : ""],
++      ["Created by", doc?.created_by ?? "—"],
++      ["Total", n(doc?.total)],
++      ["Paid", n(doc?.paid)],
++      ["Due", n(doc?.due)],
++    ] as [string, string][],
++    head,
++    rows: exportRows(),
++  });
+ 
+   const stat = (label: string, value: React.ReactNode, cls = "") => (
+-    <div className="rounded-xl border border-border bg-card p-4">
++    <div className="rounded-xl border border-border bg-card px-2 py-1">
+       <div className="text-xs uppercase tracking-wide text-muted">{label}</div>
+-      <div className={`mt-1 text-xl font-bold ${cls}`}>{value}</div>
++      <div className={`text-base font-bold ${cls}`}>{value}</div>
+     </div>
+   );
+ 
+   return (
+-    <div id="print-area" className="space-y-4">
++    <div id="print-area" className="space-y-2">
+       <div className="flex flex-wrap items-center gap-3">
+         <Link
+           href="/purchases"
+@@ -353,33 +327,7 @@ export default function PurchaseDetail({ id }: { id: string }) {
+ 
+           <div className="rounded-xl border border-border bg-card">
+             <div className="no-print flex flex-wrap items-center gap-2 border-b border-border p-3">
+-              <button
+-                type="button"
+-                onClick={() => window.print()}
+-                className={tool}
+-              >
+-                <Printer size={13} className="text-danger" /> Print
+-              </button>
+-              <button
+-                type="button"
+-                onClick={() => window.print()}
+-                title="Choose “Save as PDF” in the print dialog"
+-                className={tool}
+-              >
+-                <FileDown size={13} className="text-danger" /> PDF
+-              </button>
+-              <button
+-                type="button"
+-                onClick={exportCSV}
+-                title="Opens in Excel"
+-                className={tool}
+-              >
+-                <Table2 size={13} className="text-success" /> CSV / Excel
+-              </button>
+-              <button type="button" onClick={copyTable} className={tool}>
+-                <Copy size={13} className="text-primary" />{" "}
+-                {copied ? "Copied!" : "Copy"}
+-              </button>
++              <ExportBar get={report} />
+               <div className="relative ml-auto">
+                 <Search
+                   size={14}
+@@ -402,7 +350,7 @@ export default function PurchaseDetail({ id }: { id: string }) {
+               </span>
+             </div>
+             <div className="overflow-x-auto">
+-              <table className="w-full text-sm">
++              <table className="data-table w-full">
+                 <thead className="bg-bg/60 text-xs uppercase text-muted">
+                   <tr>
+                     {canReturn && (
+@@ -537,6 +485,8 @@ export default function PurchaseDetail({ id }: { id: string }) {
+       )}
+       {!doc && !error && <p className="text-sm text-muted">Loading…</p>}
+ 
++      <PrintFooter />
++
+       {modal && (
+         <div
+           className="no-print fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"
+diff --git a/frontend/components/PurchaseForm.tsx b/frontend/components/PurchaseForm.tsx
+index 7df9e66..d32f702 100644
+--- a/frontend/components/PurchaseForm.tsx
++++ b/frontend/components/PurchaseForm.tsx
+@@ -713,7 +713,7 @@ export default function PurchaseForm({ editId }: { editId?: string }) {
+           </div>
+         ) : (
+           <div className="overflow-x-auto">
+-            <table className="w-full text-sm">
++            <table className="data-table w-full">
+               <thead className="bg-bg/60 text-xs uppercase text-muted">
+                 <tr>
+                   {[
+diff --git a/frontend/components/SaleForm.tsx b/frontend/components/SaleForm.tsx
+index 7dd3e3c..252576e 100644
+--- a/frontend/components/SaleForm.tsx
++++ b/frontend/components/SaleForm.tsx
+@@ -617,7 +617,7 @@ export default function SaleForm({ editId }: { editId?: string }) {
+           </p>
+         ) : (
+           <div className="overflow-x-auto">
+-            <table className="w-full text-sm">
++            <table className="data-table w-full">
+               <thead className="bg-bg/60 text-xs uppercase text-muted">
+                 <tr>
+                   {th.map((h, i) => (
+diff --git a/frontend/components/VoucherSlip.tsx b/frontend/components/VoucherSlip.tsx
+index 2ad26ff..823ffe1 100644
+--- a/frontend/components/VoucherSlip.tsx
++++ b/frontend/components/VoucherSlip.tsx
+@@ -1,6 +1,7 @@
+ import { cur } from '@/lib/format';
+ import { useSession } from '@/lib/session';
+ import { amountInWords } from '@/lib/words';
++import { DEVELOPER, NOTICE } from '@/lib/report';
+ 
+ export type Shop = { name: string; phone: string | null; address: string | null; footer: string | null };
+ export type Bill = { invoice_no: string; date: string; total: string; paid: string; due: string };
+@@ -111,7 +112,7 @@ function A4({ d, shop }: { d: SlipData; shop: Shop }) {
+ 
+       <div style={{ ...exact, position: 'relative', zIndex: 1, background: '#f1f5f9', borderTop: '1px solid #e2e8f0', padding: '10px 28px', display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 11, color: '#64748b' }}>
+         <span>{shop.footer || 'Thank you for your business.'}</span>
+-        <span>Generated by MobiFlow · {new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
++        <span style={{ textAlign: 'right', fontSize: 9 }}>{NOTICE} {DEVELOPER} · {new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+       </div>
+     </div>
+   );
+@@ -158,7 +159,7 @@ function Thermal({ d, shop }: { d: SlipData; shop: Shop }) {
+       </div>
+       <div style={rule} />
+       <div style={{ textAlign: 'center', fontSize: 10.5, fontWeight: 600 }}>{shop.footer || 'Thank you for your business.'}</div>
+-      <div style={{ textAlign: 'center', fontSize: 8.5, marginTop: 4, letterSpacing: 0.4 }}>Printed by {d.by ?? '—'} · powered by MobiFlow</div>
++      <div style={{ textAlign: 'center', fontSize: 8.5, marginTop: 4, letterSpacing: 0.4 }}>Printed by {d.by ?? '—'} · Branch {d.branch ?? '—'}<br />{NOTICE}<br />{DEVELOPER}</div>
+     </div>
+   );
+ }
+diff --git a/frontend/components/admin/BranchesTab.tsx b/frontend/components/admin/BranchesTab.tsx
+index 5fc353d..c7892cd 100644
+--- a/frontend/components/admin/BranchesTab.tsx
++++ b/frontend/components/admin/BranchesTab.tsx
+@@ -1,6 +1,7 @@
+ 'use client';
+ import { useCallback, useEffect, useState } from 'react';
+ import { api, ApiError } from '@/lib/api';
++import ExportBar from '@/components/ExportBar';
+ 
+ type Br = { id: number; code: string; name: string; phone: string | null; address: string | null; is_main: boolean; is_active: boolean };
+ 
+@@ -24,7 +25,7 @@ export default function BranchesTab() {
+   const ctl = 'h-9 rounded-lg border border-border bg-bg px-3 text-sm outline-none focus:border-primary';
+   return (
+     <div className="space-y-3">
+-      <h1 className="text-xl font-bold">Branches</h1>
++      <h1 className="text-base font-bold">Branches</h1>
+       {err && <div role="alert" className="rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm text-danger">{typeof err === 'string' ? err : err.message}</div>}
+       <form onSubmit={add} className="flex flex-wrap items-start gap-2 rounded-xl border border-border bg-card p-3">
+         <div><input placeholder="Code (e.g. DHA)" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} required className={`${ctl} w-36 uppercase`} />{fe('code') && <div className="text-xs text-danger">{fe('code')}</div>}</div>
+@@ -33,7 +34,9 @@ export default function BranchesTab() {
+         <input placeholder="Address" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} className={`${ctl} min-w-44 flex-1`} />
+         <button disabled={busy} className="h-9 rounded-lg bg-primary px-5 text-sm font-semibold text-white disabled:opacity-60">{busy ? 'Adding…' : 'Add branch'}</button>
+       </form>
+-      <div className="overflow-x-auto rounded-xl border border-border bg-card"><table className="w-full text-sm">
++      {rows && <ExportBar get={() => ({ title: 'Branches', file: 'branches', head: ['Code', 'Name', 'Phone', 'Address', 'Status'],
++        rows: rows.map((b) => [b.code, b.name, b.phone, b.address, b.is_active ? 'Active' : 'Inactive']) })} />}
++      <div className="overflow-x-auto rounded-xl border border-border bg-card"><table className="data-table w-full">
+         <thead className="bg-bg/60 text-left text-xs uppercase text-muted"><tr>{['Code', 'Name', 'Phone', 'Address', 'Status', ''].map((h) => <th key={h} className="px-4 py-2.5 font-medium">{h}</th>)}</tr></thead>
+         <tbody>{!rows && <tr><td colSpan={6} className="px-4 py-6 text-muted">Loading…</td></tr>}
+           {rows?.map((b) => (<tr key={b.id} className="border-t border-border hover:bg-bg/50">
+diff --git a/frontend/components/admin/UserModal.tsx b/frontend/components/admin/UserModal.tsx
+index d00f88b..ce475a8 100644
+--- a/frontend/components/admin/UserModal.tsx
++++ b/frontend/components/admin/UserModal.tsx
+@@ -65,7 +65,7 @@ export default function UserModal({ id, onClose, onSaved }: { id: number | null;
+               {Object.entries(meta.presets).map(([n, p]) => <button key={n} type="button" onClick={() => setF({ ...f, permissions: p })} className="h-7 rounded-lg border border-border px-2.5 text-xs hover:bg-bg">{n}</button>)}
+               <button type="button" onClick={() => setF({ ...f, permissions: [] })} className="h-7 rounded-lg px-2.5 text-xs text-danger hover:bg-danger/10">Clear</button></div>
+             <div className="overflow-x-auto rounded-lg border border-border">
+-              <table className="w-full text-sm"><thead className="bg-bg/60 text-xs uppercase text-muted"><tr><th className="px-3 py-2 text-left font-medium">Area</th>{ACTIONS.map((a) => <th key={a} className="px-3 py-2 font-medium">{a}</th>)}</tr></thead>
++              <table className="data-table w-full"><thead className="bg-bg/60 text-xs uppercase text-muted"><tr><th className="px-3 py-2 text-left font-medium">Area</th>{ACTIONS.map((a) => <th key={a} className="px-3 py-2 font-medium">{a}</th>)}</tr></thead>
+                 <tbody>{Object.entries(meta.modules).map(([m, acts]) => (
+                   <tr key={m} className="border-t border-border"><td className="px-3 py-2 capitalize">{m}</td>
+                     {ACTIONS.map((a) => <td key={a} className="px-3 py-2 text-center">{acts.includes(a) &&
+diff --git a/frontend/components/ui/button.tsx b/frontend/components/ui/button.tsx
+index ff07f22..0cf4b70 100644
+--- a/frontend/components/ui/button.tsx
++++ b/frontend/components/ui/button.tsx
+@@ -14,7 +14,7 @@ export const buttonVariants = cva(
+         ghost: 'hover:bg-bg',
+         subtle: 'bg-primary/10 text-primary hover:bg-primary/15',
+       },
+-      size: { default: 'h-9 px-4', sm: 'h-8 px-3 text-xs', xs: 'h-7 px-2 text-xs', icon: 'size-9' },
++      size: { default: 'h-8 px-3', sm: 'h-7 px-2 text-xs', xs: 'h-6 px-2 text-xs', icon: 'size-8' },
+     },
+     defaultVariants: { variant: 'default', size: 'default' },
+   },
+diff --git a/frontend/components/ui/card.tsx b/frontend/components/ui/card.tsx
+index f6154da..77ad252 100644
+--- a/frontend/components/ui/card.tsx
++++ b/frontend/components/ui/card.tsx
+@@ -2,6 +2,6 @@ import * as React from 'react';
+ import { cn } from '@/lib/utils';
+ 
+ export const Card = ({ className, ...p }: React.ComponentProps<'div'>) => <div className={cn('rounded-md border border-border bg-card shadow-card', className)} {...p} />;
+-export const CardHeader = ({ className, ...p }: React.ComponentProps<'div'>) => <div className={cn('flex items-center gap-2 border-b border-border px-2 py-3', className)} {...p} />;
++export const CardHeader = ({ className, ...p }: React.ComponentProps<'div'>) => <div className={cn('flex items-center gap-2 border-b border-border px-2 py-1.5', className)} {...p} />;
+ export const CardTitle = ({ className, ...p }: React.ComponentProps<'h3'>) => <h3 className={cn('text-sm font-semibold', className)} {...p} />;
+ export const CardContent = ({ className, ...p }: React.ComponentProps<'div'>) => <div className={cn('p-2', className)} {...p} />;
+diff --git a/frontend/components/ui/input.tsx b/frontend/components/ui/input.tsx
+index c9bf9c9..bc07b55 100644
+--- a/frontend/components/ui/input.tsx
++++ b/frontend/components/ui/input.tsx
+@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
+ export function Input({ className, ...props }: React.ComponentProps<'input'>) {
+   return (
+     <input
+-      className={cn('h-9 w-full rounded-lg border border-border bg-bg px-3 text-sm outline-none transition placeholder:text-muted/70 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 disabled:opacity-60', className)}
++      className={cn('h-8 w-full rounded-md border border-border bg-bg px-2 text-sm outline-none transition placeholder:text-muted/70 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 disabled:opacity-60', className)}
+       {...props}
+     />
+   );
+diff --git a/frontend/components/ui/select.tsx b/frontend/components/ui/select.tsx
+index 0fdc927..fa7f4a6 100644
+--- a/frontend/components/ui/select.tsx
++++ b/frontend/components/ui/select.tsx
+@@ -7,12 +7,12 @@ export function Select({ className, children, ...props }: React.ComponentProps<'
+   return (
+     <div className={cn('relative', className)}>
+       <select
+-        className="h-9 w-full appearance-none rounded-lg border border-border bg-bg pl-3 pr-8 text-sm outline-none transition focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25"
++        className="h-8 w-full appearance-none rounded-md border border-border bg-bg pl-2 pr-7 text-sm outline-none transition focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25"
+         {...props}
+       >
+         {children}
+       </select>
+-      <ChevronDown className="pointer-events-none absolute right-2.5 top-2.5 size-4 text-muted" />
++      <ChevronDown className="pointer-events-none absolute right-2 top-2 size-4 text-muted" />
+     </div>
+   );
+ }
+diff --git a/frontend/lib/api.ts b/frontend/lib/api.ts
+index 53d3e2e..5ba68b3 100644
+--- a/frontend/lib/api.ts
++++ b/frontend/lib/api.ts
+@@ -49,6 +49,11 @@ async function blob(path: string): Promise<Blob> {
+   return res.blob();
+ }
+ 
++/** Read a file as text (the CSV behind every table export). */
++export async function downloadText(path: string): Promise<string> {
++  return (await blob(path)).text();
++}
++
+ /** Download a file (e.g. CSV export). */
+ export async function download(path: string, filename: string): Promise<void> {
+   const url = URL.createObjectURL(await blob(path));
+diff --git a/frontend/lib/export-pdf.ts b/frontend/lib/export-pdf.ts
+deleted file mode 100644
+index f3580e3..0000000
+--- a/frontend/lib/export-pdf.ts
++++ /dev/null
+@@ -1,36 +0,0 @@
+-// lib/export-pdf.ts
+-import jsPDF from "jspdf";
+-import autoTable from "jspdf-autotable";
+-import type { ExportCol } from "./export";
+-import { rowToObject } from "./export";
+-
+-export function exportPdf<T>(
+-  rows: T[],
+-  cols: ExportCol[],
+-  name: string,
+-  title?: string,
+-) {
+-  const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
+-
+-  if (title) {
+-    doc.setFontSize(14);
+-    doc.text(title, 40, 40);
+-  }
+-
+-  const head = [cols.map((c) => c.label)];
+-  const body = rows.map((r) => {
+-    const o = rowToObject(r, cols);
+-    return cols.map((c) => o[c.label] ?? "");
+-  });
+-
+-  autoTable(doc, {
+-    head,
+-    body,
+-    startY: title ? 60 : 40,
+-    styles: { fontSize: 8, cellPadding: 4 },
+-    headStyles: { fillColor: [30, 41, 59] },
+-    margin: { left: 30, right: 30 },
+-  });
+-
+-  doc.save(`${name}.pdf`);
+-}
+diff --git a/frontend/lib/export.ts b/frontend/lib/export.ts
+deleted file mode 100644
+index 259e477..0000000
+--- a/frontend/lib/export.ts
++++ /dev/null
+@@ -1,76 +0,0 @@
+-// lib/export.ts
+-export type ExportCol = { key: string; label: string };
+-
+-/** Row ko plain object me convert karo (cell function ho to uska text lo) */
+-export function rowToObject<T>(
+-  row: T,
+-  cols: ExportCol[],
+-): Record<string, string> {
+-  const out: Record<string, string> = {};
+-  const r = row as Record<string, unknown>;
+-  for (const c of cols) {
+-    const v = r[c.key];
+-    out[c.label] = v == null ? "" : String(v);
+-  }
+-  return out;
+-}
+-
+-function escapeCsv(v: string) {
+-  if (/[",\n\r]/.test(v)) return `"${v.replace(/"/g, '""')}"`;
+-  return v;
+-}
+-
+-/** CSV string banao (Excel-friendly BOM ke saath) */
+-export function buildCsv<T>(rows: T[], cols: ExportCol[]): string {
+-  const header = cols.map((c) => escapeCsv(c.label)).join(",");
+-  const body = rows
+-    .map((r) => {
+-      const o = rowToObject(r, cols);
+-      return cols.map((c) => escapeCsv(o[c.label] ?? "")).join(",");
+-    })
+-    .join("\r\n");
+-  return "\uFEFF" + header + "\r\n" + body; // BOM => Excel UTF-8 sahi kholta hai
+-}
+-
+-/** Browser download (blob se) */
+-export function downloadBlob(
+-  content: BlobPart,
+-  filename: string,
+-  mime: string,
+-) {
+-  const blob =
+-    content instanceof Blob ? content : new Blob([content], { type: mime });
+-  const url = URL.createObjectURL(blob);
+-  const a = document.createElement("a");
+-  a.href = url;
+-  a.download = filename;
+-  document.body.appendChild(a);
+-  a.click();
+-  a.remove();
+-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+-}
+-
+-export function exportCsv<T>(rows: T[], cols: ExportCol[], name: string) {
+-  downloadBlob(buildCsv(rows, cols), `${name}.csv`, "text/csv;charset=utf-8;");
+-}
+-
+-/** Excel: CSV ko .xls naam se bhejo — Excel seedha khol leta hai (no lib) */
+-export function exportExcel<T>(rows: T[], cols: ExportCol[], name: string) {
+-  const csv = buildCsv(rows, cols);
+-  // HTML table trick behtar hai .xls ke liye:
+-  const esc = (s: string) =>
+-    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+-  const head = cols.map((c) => `<th>${esc(c.label)}</th>`).join("");
+-  const body = rows
+-    .map((r) => {
+-      const o = rowToObject(r, cols);
+-      return (
+-        "<tr>" +
+-        cols.map((c) => `<td>${esc(o[c.label] ?? "")}</td>`).join("") +
+-        "</tr>"
+-      );
+-    })
+-    .join("");
+-  const html = `<html><head><meta charset="utf-8"></head><body><table border="1"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></body></html>`;
+-  downloadBlob(html, `${name}.xls`, "application/vnd.ms-excel;charset=utf-8;");
+-}
+diff --git a/frontend/lib/report.ts b/frontend/lib/report.ts
+new file mode 100644
+index 0000000..86d21ed
+--- /dev/null
++++ b/frontend/lib/report.ts
+@@ -0,0 +1,251 @@
++/**
++ * One report engine for every table: CSV, Excel, PDF, Print and Copy all carry the same
++ * heading (sheet name), data, and footer (user, branch, system-generated note, developer).
++ */
++import { api } from './api';
++import { usePlatform } from './platform';
++import { useSession } from './session';
++
++export const DEVELOPER = 'Developed by Zifranic Solution';
++export const NOTICE = 'This is a system generated document.';
++
++export type Report = {
++  title: string;
++  /** File name without extension. */
++  file: string;
++  /** Extra lines under the title, e.g. period, supplier, totals. */
++  info?: [string, string][];
++  head: string[];
++  rows: (string | number | null | undefined)[][];
++};
++export type ReportKind = 'csv' | 'excel' | 'pdf' | 'print' | 'copy';
++type Stamp = { shop: string; lines: [string, string][] };
++
++/* ── header and footer details ── */
++const shopNames: Record<string, string> = {};
++
++export function userLine(): [string, string][] {
++  const when = new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
++  if (typeof window !== 'undefined' && window.location.pathname.startsWith('/platform')) {
++    const a = usePlatform.getState().admin;
++    return [['User', a ? `${a.name} (${a.email})` : '—'], ['Role', 'Platform admin'], ['Generated on', when]];
++  }
++  const { user, branchId } = useSession.getState();
++  const branch = user?.branches.find((b) => b.id === branchId);
++  return [
++    ['User', user ? `${user.name} (${user.username})` : '—'],
++    ['Role', user?.role ?? '—'],
++    ['Branch', branch ? `${branch.name} (${branch.code})` : 'All branches'],
++    ['Generated on', when],
++  ];
++}
++
++async function stamp(): Promise<Stamp> {
++  let shop = 'MobiFlow';
++  if (!window.location.pathname.startsWith('/platform')) {
++    const t = useSession.getState().tenant;
++    shopNames[t] ??= await api<{ name: string }>('/shop').then((s) => s.name).catch(() => '');
++    shop = shopNames[t] || shop;
++  }
++  return { shop, lines: userLine() };
++}
++
++/* ── helpers ── */
++const text = (v: unknown) => (v === null || v === undefined ? '' : String(v));
++const esc = (v: unknown) => text(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
++/** A value starting with = + - @ would run as a formula in Excel, so it is kept as text. */
++const safe = (v: unknown) => { const s = text(v); return /^[=+\-@\t\r]/.test(s) && !/^-?[\d,.]+$/.test(s) ? `'${s}` : s; };
++/** Columns holding amounts or counts: right aligned, and real numbers in Excel. IMEI, phone and codes stay text. */
++const isAmount = (h: string) => /\b(total|amount|paid|received|due|cost|price|profit|balance|debit|credit|qty|sale|monthly|yearly)\b/i.test(h) && !/invoice|date|status|by$/i.test(h);
++const number = /^-?\d{1,3}(,\d{3})*(\.\d+)?$|^-?\d+(\.\d+)?$/;
++const fileName = (r: Report, ext: string) => `${r.file.replace(/[^\w\-]+/g, '-')}-${new Date().toISOString().slice(0, 10)}.${ext}`;
++
++function save(blob: Blob, name: string) {
++  const url = URL.createObjectURL(blob);
++  const a = document.createElement('a');
++  a.href = url; a.download = name;
++  document.body.appendChild(a); a.click(); a.remove();
++  setTimeout(() => URL.revokeObjectURL(url), 1000);
++}
++
++/** Title, info, table and footer as plain rows (used by CSV, Excel and Copy). */
++function sheet(r: Report, s: Stamp) {
++  const top: string[][] = [[s.shop], [r.title], ...(r.info ?? []).map(([k, v]) => [k, v])];
++  const body = r.rows.map((row) => row.map(text));
++  const bottom: string[][] = [...s.lines.map(([k, v]) => [k, v]), [NOTICE], [DEVELOPER]];
++  return { top, head: r.head, body, bottom, all: [...top, [], r.head, ...body, [], ...bottom] };
++}
++
++/* ── CSV and Copy ── */
++function csv(r: Report, s: Stamp) {
++  const q = (v: string) => { const x = safe(v); return /[",\r\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
++  const body = sheet(r, s).all.map((row) => row.map(q).join(',')).join('\r\n');
++  save(new Blob(['\uFEFF' + body], { type: 'text/csv;charset=utf-8' }), fileName(r, 'csv'));
++}
++
++async function copy(r: Report, s: Stamp) {
++  const value = sheet(r, s).all.map((row) => row.map((v) => safe(v).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n');
++  try {
++    await navigator.clipboard.writeText(value);
++  } catch {
++    // plain http (office network) has no clipboard API
++    const t = document.createElement('textarea');
++    t.value = value; document.body.appendChild(t); t.select();
++    const ok = document.execCommand('copy'); t.remove();
++    if (!ok) throw new Error('Copy is blocked by the browser.');
++  }
++}
++
++/* ── Excel (.xlsx, written by hand: a small zip of XML files) ── */
++const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
++function crc32(data: Uint8Array) { let c = 0xffffffff; for (const b of data) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
++
++function zip(files: [string, string][]) {
++  const enc = new TextEncoder();
++  const parts: Uint8Array<ArrayBuffer>[] = []; const central: Uint8Array<ArrayBuffer>[] = [];
++  let offset = 0;
++  const record = (size: number, fields: [number, number, 2 | 4][]) => {
++    const b = new Uint8Array(size); const v = new DataView(b.buffer);
++    for (const [at, value, len] of fields) { if (len === 2) v.setUint16(at, value, true); else v.setUint32(at, value, true); }
++    return b;
++  };
++  for (const [path, content] of files) {
++    const name = new Uint8Array(enc.encode(path)); const data = new Uint8Array(enc.encode(content)); const crc = crc32(data);
++    const local = record(30, [[0, 0x04034b50, 4], [4, 20, 2], [6, 0x0800, 2], [12, 33, 2], [14, crc, 4], [18, data.length, 4], [22, data.length, 4], [26, name.length, 2]]);
++    const dir = record(46, [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0x0800, 2], [14, 33, 2], [16, crc, 4], [20, data.length, 4], [24, data.length, 4], [28, name.length, 2], [42, offset, 4]]);
++    parts.push(local, name, data); central.push(dir, name);
++    offset += local.length + name.length + data.length;
++  }
++  const size = central.reduce((n, p) => n + p.length, 0);
++  const end = record(22, [[0, 0x06054b50, 4], [8, files.length, 2], [10, files.length, 2], [12, size, 4], [16, offset, 4]]);
++  return new Blob([...parts, ...central, end], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
++}
++
++const column = (i: number): string => (i >= 26 ? column(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + (i % 26));
++
++function excel(r: Report, s: Stamp) {
++  const { top, head, body, all } = sheet(r, s);
++  const headAt = top.length + 1;
++  const xml = (v: string) => esc(v.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, ''));
++  // styles: 0 normal, 1 title, 2 table heading, 3 table cell, 4 table number, 5 small footer
++  const rowsXml = all.map((row, y) => {
++    const inTable = y > headAt && y <= headAt + body.length;
++    const cells = row.map((v, x) => {
++      const ref = `${column(x)}${y + 1}`;
++      if (inTable && isAmount(head[x]) && number.test(v)) return `<c r="${ref}" s="4"><v>${v.replace(/,/g, '')}</v></c>`;
++      const style = y < 2 ? 1 : y === headAt ? 2 : inTable ? 3 : y > headAt + body.length ? 5 : 0;
++      return `<c r="${ref}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`;
++    }).join('');
++    return `<row r="${y + 1}">${cells}</row>`;
++  }).join('');
++  const widths = head.map((h, x) => Math.min(40, Math.max(h.length, ...body.map((b) => b[x]?.length ?? 0), x === 0 ? 14 : 8) + 2));
++  const last = column(Math.max(head.length - 1, 1));
++  // long footer and title lines spread across the table instead of stretching column A
++  const merges = all.map((row, y) => (row.length === 1 && y !== headAt && !(y > headAt && y <= headAt + body.length) ? `<mergeCell ref="A${y + 1}:${last}${y + 1}"/>` : '')).filter(Boolean);
++  const sheetName = xml(r.title.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31));
++  const ns = 'http://schemas.openxmlformats.org';
++  const decl = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
++  const thin = '<left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/><diagonal/>';
++  save(zip([
++    ['[Content_Types].xml', `${decl}<Types xmlns="${ns}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
++    ['_rels/.rels', `${decl}<Relationships xmlns="${ns}/package/2006/relationships"><Relationship Id="rId1" Type="${ns}/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
++    ['xl/workbook.xml', `${decl}<workbook xmlns="${ns}/spreadsheetml/2006/main" xmlns:r="${ns}/officeDocument/2006/relationships"><sheets><sheet name="${sheetName}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
++    ['xl/_rels/workbook.xml.rels', `${decl}<Relationships xmlns="${ns}/package/2006/relationships"><Relationship Id="rId1" Type="${ns}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${ns}/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
++    ['xl/styles.xml', `${decl}<styleSheet xmlns="${ns}/spreadsheetml/2006/main"><fonts count="4"><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="13"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><i/><sz val="8"/><color rgb="FF666666"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1E293B"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>${thin}</border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="6"><xf/><xf fontId="1" applyFont="1"/><xf fontId="2" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1"/><xf borderId="1" applyBorder="1"/><xf numFmtId="4" borderId="1" applyNumberFormat="1" applyBorder="1"/><xf fontId="3" applyFont="1"/></cellXfs></styleSheet>`],
++    ['xl/worksheets/sheet1.xml', `${decl}<worksheet xmlns="${ns}/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rowsXml}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.join('')}</mergeCells>` : ''}<pageMargins left="0.3" right="0.3" top="0.4" bottom="0.4" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToHeight="0"/></worksheet>`],
++  ]), fileName(r, 'xlsx'));
++}
++
++/* ── Print (own hidden frame, so the app's sidebar and dark theme never reach the paper) ── */
++export function printHtml(r: Report, s: Stamp) {
++  const right = (i: number) => (isAmount(r.head[i]) ? ' class="n"' : '');
++  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(r.title)}</title><style>
++@page{size:A4 ${r.head.length > 6 ? 'landscape' : 'portrait'};margin:8mm}
++*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
++body{margin:0;font:9px/1.3 "Segoe UI",Arial,sans-serif;color:#000}
++header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1.5px solid #1e293b;padding-bottom:3px}
++h1{margin:0;font-size:15px}.shop{font-size:11px;font-weight:700}
++.info{display:flex;flex-wrap:wrap;gap:2px 14px;margin:4px 0}
++table{width:100%;border-collapse:collapse;margin-top:4px}
++th,td{border:1px solid #bbb;padding:2px 4px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
++th{background:#1e293b;color:#fff;font-weight:600}tr{page-break-inside:avoid}tbody tr:nth-child(even){background:#f4f6f8}.n{text-align:right}
++footer{display:flex;justify-content:space-between;gap:12px;margin-top:8px;border-top:1px solid #999;padding-top:3px;page-break-inside:avoid}
++.side{text-align:right;font-size:7.5px;color:#555}
++</style></head><body>
++<header><h1>${esc(r.title)}</h1><div class="shop">${esc(s.shop)}</div></header>
++<div class="info">${(r.info ?? []).map(([k, v]) => `<span><b>${esc(k)}:</b> ${esc(v)}</span>`).join('')}</div>
++<table><thead><tr>${r.head.map((h, i) => `<th${right(i)}>${esc(h)}</th>`).join('')}</tr></thead>
++<tbody>${r.rows.map((row) => `<tr>${row.map((v, i) => `<td${right(i)}>${esc(v)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${r.head.length}">No records.</td></tr>`}</tbody></table>
++<footer><div>${s.lines.map(([k, v]) => `<b>${esc(k)}:</b> ${esc(v)}`).join(' &nbsp;|&nbsp; ')}</div><div class="side">${esc(NOTICE)}<br>${esc(DEVELOPER)}</div></footer>
++</body></html>`;
++}
++
++function print(r: Report, s: Stamp) {
++  const f = document.createElement('iframe');
++  f.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
++  f.onload = () => {
++    const w = f.contentWindow!;
++    w.addEventListener('afterprint', () => f.remove(), { once: true });
++    w.focus(); w.print();
++  };
++  f.srcdoc = printHtml(r, s);
++  document.body.appendChild(f);
++}
++
++/* ── PDF ── */
++async function pdf(r: Report, s: Stamp) {
++  const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
++  const doc = new jsPDF({ orientation: r.head.length > 6 ? 'landscape' : 'portrait', unit: 'pt', format: 'a4' });
++  const W = doc.internal.pageSize.getWidth(); const H = doc.internal.pageSize.getHeight(); const M = 22;
++  doc.setFontSize(13).setFont('helvetica', 'bold').text(r.title, M, 30);
++  doc.setFontSize(10).text(s.shop, W - M, 30, { align: 'right' });
++  doc.setFontSize(8).setFont('helvetica', 'normal');
++  const info = doc.splitTextToSize((r.info ?? []).map(([k, v]) => `${k}: ${v}`).join('    '), W - 2 * M) as string[];
++  doc.line(M, 35, W - M, 35);
++  doc.text(info, M, 46);
++  autoTable(doc, {
++    head: [r.head], body: r.rows.map((row) => row.map(text)),
++    startY: 42 + info.length * 10, margin: { left: M, right: M, bottom: 34 },
++    theme: 'grid', styles: { fontSize: 7.5, cellPadding: 2.5, overflow: 'linebreak' },
++    headStyles: { fillColor: [30, 41, 59] },
++    didParseCell: (c) => { if (isAmount(r.head[c.column.index] ?? '')) c.cell.styles.halign = 'right'; },
++  });
++  const pages = doc.getNumberOfPages();
++  for (let i = 1; i <= pages; i++) {
++    doc.setPage(i).setFontSize(7).setTextColor(80);
++    doc.line(M, H - 28, W - M, H - 28);
++    doc.text(s.lines.map(([k, v]) => `${k}: ${v}`).join('  |  '), M, H - 19);
++    doc.text(`Page ${i} of ${pages}`, M, H - 10);
++    doc.text(NOTICE, W - M, H - 19, { align: 'right' });
++    doc.text(DEVELOPER, W - M, H - 10, { align: 'right' });
++  }
++  doc.save(fileName(r, 'pdf'));
++}
++
++export async function runReport(kind: ReportKind, r: Report) {
++  const s = await stamp();
++  const run = { csv, excel, pdf, print, copy }[kind];
++  await run(r, s);
++}
++
++/* ── reading the server's CSV export (all filtered rows, not only the page on screen) ── */
++export function parseCsv(source: string): string[][] {
++  const out: string[][] = []; let row: string[] = []; let cell = ''; let quoted = false;
++  const s = source.replace(/^\uFEFF/, '');
++  for (let i = 0; i < s.length; i++) {
++    const c = s[i];
++    if (quoted) {
++      if (c === '"' && s[i + 1] === '"') { cell += '"'; i++; }
++      else if (c === '"') quoted = false;
++      else cell += c;
++    } else if (c === '"') quoted = true;
++    else if (c === ',') { row.push(cell); cell = ''; }
++    else if (c === '\n') { row.push(cell); out.push(row); row = []; cell = ''; }
++    else if (c !== '\r') cell += c;
++  }
++  if (cell || row.length) { row.push(cell); out.push(row); }
++  return out;
++}
++
++const LABELS: Record<string, string> = { imei: 'IMEI', invoice_no: 'Invoice no', entry_no: 'Entry no', qty: 'Qty' };
++export const label = (key: string) => LABELS[key] ?? key.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+diff --git a/frontend/package-lock.json b/frontend/package-lock.json
+index d20acfd..b7730b3 100644
+--- a/frontend/package-lock.json
++++ b/frontend/package-lock.json
+@@ -17,6 +17,8 @@
+         "class-variance-authority": "^0.7.1",
+         "clsx": "^2.1.1",
+         "cmdk": "^1.1.1",
++        "jspdf": "^4.2.1",
++        "jspdf-autotable": "^5.0.9",
+         "lucide-react": "^1.51.0",
+         "next": "16.3.8",
+         "pg": "^8.23.1",
+@@ -246,6 +248,15 @@
+         "node": ">=6.0.0"
+       }
+     },
++    "node_modules/@babel/runtime": {
++      "version": "7.29.20",
++      "resolved": "https://registry.npmjs.org/@babel/runtime/-/runtime-7.29.20.tgz",
++      "integrity": "sha512-Q7uQeXR2XfuvErVZpkPQR71QDIuQ7jNCDgERD8JWLWyREcNj3MGHnt8DMstJPlCnwx5SwNcDsg7ZB/5GqcW+LQ==",
++      "license": "MIT",
++      "engines": {
++        "node": ">=6.9.0"
++      }
++    },
+     "node_modules/@babel/template": {
+       "version": "7.29.7",
+       "resolved": "https://registry.npmjs.org/@babel/template/-/template-7.29.7.tgz",
+@@ -310,6 +321,7 @@
+       "version": "1.11.3",
+       "resolved": "https://registry.npmjs.org/@emnapi/runtime/-/runtime-1.11.3.tgz",
+       "integrity": "sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA==",
++      "dev": true,
+       "license": "MIT",
+       "optional": true,
+       "dependencies": {
+@@ -592,6 +604,7 @@
+       "cpu": [
+         "arm64"
+       ],
++      "dev": true,
+       "license": "Apache-2.0",
+       "optional": true,
+       "os": [
+@@ -614,6 +627,7 @@
+       "cpu": [
+         "x64"
+       ],
++      "dev": true,
+       "license": "Apache-2.0",
+       "optional": true,
+       "os": [
+@@ -633,6 +647,7 @@
+       "version": "0.35.5",
+       "resolved": "https://registry.npmjs.org/@img/sharp-freebsd-wasm32/-/sharp-freebsd-wasm32-0.35.5.tgz",
+       "integrity": "sha512-Y/z91nEZ4uIBX5X3nfTovjU9lHNKFYbL2lpHCLVNmXQK03VIZvXBBt0KxbPGp2SdGSF+2mQU4e+hQaWOt86iAw==",
++      "dev": true,
+       "license": "Apache-2.0",
+       "optional": true,
+       "os": [
+@@ -655,6 +670,7 @@
+       "cpu": [
+         "arm64"
+       ],
++      "dev": true,
+       "license": "LGPL-3.0-or-later",
+       "optional": true,
+       "os": [
+@@ -671,6 +687,7 @@
+       "cpu": [
+         "x64"
+       ],
++      "dev": true,
+       "license": "LGPL-3.0-or-later",
+       "optional": true,
+       "os": [
+@@ -687,6 +704,7 @@
+       "cpu": [
+         "arm"
+       ],
++      "dev": true,
+       "license": "LGPL-3.0-or-later",
+       "optional": true,
+       "os": [
+@@ -703,6 +721,7 @@
+       "cpu": [
+         "arm64"
+       ],
++      "dev": true,
+       "license": "LGPL-3.0-or-later",
+       "optional": true,
+       "os": [
+@@ -719,6 +738,7 @@
+       "cpu": [
+         "ppc64"
+       ],
++      "dev": true,
+       "license": "LGPL-3.0-or-later",
+       "optional": true,
+       "os": [
+@@ -735,6 +755,7 @@
+       "cpu": [
+         "riscv64"
+       ],
++      "dev": true,
+       "license": "LGPL-3.0-or-later",
+       "optional": true,
+       "os": [
+@@ -751,6 +772,7 @@
+       "cpu": [
+         "s390x"
+       ],
++      "dev": true,
+       "license": "LGPL-3.0-or-later",
+       "optional": true,
+       "os": [
+@@ -767,6 +789,7 @@
+       "cpu": [
+         "x64"
+       ],
++      "dev": true,
+       "license": "LGPL-3.0-or-later",
+       "optional": true,
+       "os": [
+@@ -783,6 +806,7 @@
+       "cpu": [
+         "arm64"
+       ],
++      "dev": true,
+       "license": "LGPL-3.0-or-later",
+       "optional": true,
+       "os": [
+@@ -799,6 +823,7 @@
+       "cpu": [
+         "x64"
+       ],
++      "dev": true,
+       "license": "LGPL-3.0-or-later",
+       "optional": true,
+       "os": [
+@@ -815,6 +840,7 @@
+       "cpu": [
+         "arm"
+       ],
++      "dev": true,
+       "license": "Apache-2.0",
+       "optional": true,
+       "os": [
+@@ -837,6 +863,7 @@
+       "cpu": [
+         "arm64"
+       ],
++      "dev": true,
+       "license": "Apache-2.0",
+       "optional": true,
+       "os": [
+@@ -859,6 +886,7 @@
+       "cpu": [
+         "ppc64"
+       ],
++      "dev": true,
+       "license": "Apache-2.0",
+       "optional": true,
+       "os": [
+@@ -881,6 +909,7 @@
+       "cpu": [
+         "riscv64"
+       ],
++      "dev": true,
+       "license": "Apache-2.0",
+       "optional": true,
+       "os": [
+@@ -903,6 +932,7 @@
+       "cpu": [
+         "s390x"
+       ],
++      "dev": true,
+       "license": "Apache-2.0",
+       "optional": true,
+       "os": [
+@@ -925,6 +955,7 @@
+       "cpu": [
+         "x64"
+       ],
++      "dev": true,
+       "license": "Apache-2.0",
+       "optional": true,
+       "os": [
+@@ -947,6 +978,7 @@
+       "cpu": [
+         "arm64"
+       ],
++      "dev": true,
+       "license": "Apache-2.0",
+       "optional": true,
+       "os": [
+@@ -969,6 +1001,7 @@
+       "cpu": [
+         "x64"
+       ],
++      "dev": true,
+       "license": "Apache-2.0",
+       "optional": true,
+       "os": [
+@@ -988,6 +1021,7 @@
+       "version": "0.35.5",
+       "resolved": "https://registry.npmjs.org/@img/sharp-wasm32/-/sharp-wasm32-0.35.5.tgz",
+       "integrity": "sha512-Ptsga1su4tQx+LLF1ECS9U6nz5kmrXKo6XVbtR48Ke3ZRxxgaWBu7IDtEe1quo8hiupwm6WFqxVlXaSf7IINGQ==",
++      "dev": true,
+       "license": "Apache-2.0 AND LGPL-3.0-or-later AND MIT",
+       "optional": true,
+       "dependencies": {
+@@ -1007,6 +1041,7 @@
+       "cpu": [
+         "wasm32"
+       ],
++      "dev": true,
+       "license": "Apache-2.0",
+       "optional": true,
+       "dependencies": {
+@@ -1026,6 +1061,7 @@
+       "cpu": [
+         "arm64"
+       ],
++      "dev": true,
+       "license": "Apache-2.0 AND LGPL-3.0-or-later",
+       "optional": true,
+       "os": [
+@@ -1045,6 +1081,7 @@
+       "cpu": [
+         "ia32"
+       ],
++      "dev": true,
+       "license": "Apache-2.0 AND LGPL-3.0-or-later",
+       "optional": true,
+       "os": [
+@@ -1064,6 +1101,7 @@
+       "cpu": [
+         "x64"
+       ],
++      "dev": true,
+       "license": "Apache-2.0 AND LGPL-3.0-or-later",
+       "optional": true,
+       "os": [
+@@ -2513,6 +2551,12 @@
+         "undici-types": "~6.21.0"
+       }
+     },
++    "node_modules/@types/pako": {
++      "version": "2.0.4",
++      "resolved": "https://registry.npmjs.org/@types/pako/-/pako-2.0.4.tgz",
++      "integrity": "sha512-VWDCbrLeVXJM9fihYodcLiIv0ku+AlOa/TQ1SvYOaBuyrSKgEcro95LJyIsJ4vSo6BXIxOKxiJAat04CmST9Fw==",
++      "license": "MIT"
++    },
+     "node_modules/@types/pg": {
+       "version": "8.23.1",
+       "resolved": "https://registry.npmjs.org/@types/pg/-/pg-8.23.1.tgz",
+@@ -2534,6 +2578,13 @@
+         "@types/node": "*"
+       }
+     },
++    "node_modules/@types/raf": {
++      "version": "3.4.3",
++      "resolved": "https://registry.npmjs.org/@types/raf/-/raf-3.4.3.tgz",
++      "integrity": "sha512-c4YAvMedbPZ5tEyxzQdMoOhhJ4RD3rngZIdwC2/qDN3d7JpEhB6fiBRKVY1lg5B7Wk+uPBjn5f39j1/2MY1oOw==",
++      "license": "MIT",
++      "optional": true
++    },
+     "node_modules/@types/react": {
+       "version": "19.3.0",
+       "resolved": "https://registry.npmjs.org/@types/react/-/react-19.3.0.tgz",
+@@ -3564,6 +3615,16 @@
+       "dev": true,
+       "license": "MIT"
+     },
++    "node_modules/base64-arraybuffer": {
++      "version": "1.0.2",
++      "resolved": "https://registry.npmjs.org/base64-arraybuffer/-/base64-arraybuffer-1.0.2.tgz",
++      "integrity": "sha512-I3yl4r9QB5ZRY3XuJVEPfc2XhZO6YweFPI+UovAzn+8/hb3oJ6lnysaFcjVpkCPfVWFUDvoZ8kmVDP7WyRtYtQ==",
++      "license": "MIT",
++      "optional": true,
++      "engines": {
++        "node": ">= 0.6.0"
++      }
++    },
+     "node_modules/baseline-browser-mapping": {
+       "version": "2.11.26",
+       "resolved": "https://registry.npmjs.org/baseline-browser-mapping/-/baseline-browser-mapping-2.11.26.tgz",
+@@ -3722,6 +3783,26 @@
+       ],
+       "license": "CC-BY-4.0"
+     },
++    "node_modules/canvg": {
++      "version": "3.0.11",
++      "resolved": "https://registry.npmjs.org/canvg/-/canvg-3.0.11.tgz",
++      "integrity": "sha512-5ON+q7jCTgMp9cjpu4Jo6XbvfYwSB2Ow3kzHKfIyJfaCAOHLbdKPQqGKgfED/R5B+3TFFfe8pegYA+b423SRyA==",
++      "license": "MIT",
++      "optional": true,
++      "dependencies": {
++        "@babel/runtime": "^7.12.5",
++        "@types/raf": "^3.4.0",
++        "core-js": "^3.8.3",
++        "raf": "^3.4.1",
++        "regenerator-runtime": "^0.13.7",
++        "rgbcolor": "^1.0.1",
++        "stackblur-canvas": "^2.0.0",
++        "svg-pathdata": "^6.0.3"
++      },
++      "engines": {
++        "node": ">=10.0.0"
++      }
++    },
+     "node_modules/chalk": {
+       "version": "4.1.2",
+       "resolved": "https://registry.npmjs.org/chalk/-/chalk-4.1.2.tgz",
+@@ -3834,6 +3915,21 @@
+       "dev": true,
+       "license": "MIT"
+     },
++    "node_modules/core-js": {
++      "version": "3.51.0",
++      "resolved": "https://registry.npmjs.org/core-js/-/core-js-3.51.0.tgz",
++      "integrity": "sha512-7bDKx/5jm5MxzsXxc93g6Z2+4ZsuT/MddrfRmTDJNAkWsYWHU8EVNEsBiIEWnMAMCHMmRfUEjkuo3jeNBOIHRw==",
++      "hasInstallScript": true,
++      "license": "MIT",
++      "optional": true,
++      "engines": {
++        "node": "*"
++      },
++      "funding": {
++        "type": "opencollective",
++        "url": "https://opencollective.com/core-js"
++      }
++    },
+     "node_modules/cross-spawn": {
+       "version": "7.0.6",
+       "resolved": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz",
+@@ -3849,6 +3945,16 @@
+         "node": ">= 8"
+       }
+     },
++    "node_modules/css-line-break": {
++      "version": "2.1.0",
++      "resolved": "https://registry.npmjs.org/css-line-break/-/css-line-break-2.1.0.tgz",
++      "integrity": "sha512-FHcKFCZcAha3LwfVBhCQbW2nCNbkZXn7KVUJcsT5/P8YmfsVja0FMPJr0B903j/E69HUphKiV9iQArX8SDYA4w==",
++      "license": "MIT",
++      "optional": true,
++      "dependencies": {
++        "utrie": "^1.0.2"
++      }
++    },
+     "node_modules/csstype": {
+       "version": "3.2.3",
+       "resolved": "https://registry.npmjs.org/csstype/-/csstype-3.2.3.tgz",
+@@ -4149,6 +4255,16 @@
+         "node": ">=0.10.0"
+       }
+     },
++    "node_modules/dompurify": {
++      "version": "3.5.1",
++      "resolved": "https://registry.npmjs.org/dompurify/-/dompurify-3.5.1.tgz",
++      "integrity": "sha512-9fRTM0QJhaSDzR2y4Ym59AW3J3wvNIsQrFQmDilCsExEA/Daks2t5UXh75tE38PB7v8S2/3+JP1UT89Zo9YvEg==",
++      "license": "(MPL-2.0 OR Apache-2.0)",
++      "optional": true,
++      "optionalDependencies": {
++        "@types/trusted-types": "^2.0.7"
++      }
++    },
+     "node_modules/dunder-proto": {
+       "version": "1.0.1",
+       "resolved": "https://registry.npmjs.org/dunder-proto/-/dunder-proto-1.0.1.tgz",
+@@ -4888,6 +5004,17 @@
+       "dev": true,
+       "license": "MIT"
+     },
++    "node_modules/fast-png": {
++      "version": "6.4.0",
++      "resolved": "https://registry.npmjs.org/fast-png/-/fast-png-6.4.0.tgz",
++      "integrity": "sha512-kAqZq1TlgBjZcLr5mcN6NP5Rv4V2f22z00c3g8vRrwkcqjerx7BEhPbOnWCPqaHUl2XWQBJQvOT/FQhdMT7X/Q==",
++      "license": "MIT",
++      "dependencies": {
++        "@types/pako": "^2.0.3",
++        "iobuffer": "^5.3.2",
++        "pako": "^2.1.0"
++      }
++    },
+     "node_modules/fastq": {
+       "version": "1.20.3",
+       "resolved": "https://registry.npmjs.org/fastq/-/fastq-1.20.3.tgz",
+@@ -4898,6 +5025,12 @@
+         "reusify": "^1.0.4"
+       }
+     },
++    "node_modules/fflate": {
++      "version": "0.8.4",
++      "resolved": "https://registry.npmjs.org/fflate/-/fflate-0.8.4.tgz",
++      "integrity": "sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==",
++      "license": "MIT"
++    },
+     "node_modules/file-entry-cache": {
+       "version": "8.0.0",
+       "resolved": "https://registry.npmjs.org/file-entry-cache/-/file-entry-cache-8.0.0.tgz",
+@@ -5358,6 +5491,20 @@
+         "hermes-estree": "0.25.1"
+       }
+     },
++    "node_modules/html2canvas": {
++      "version": "1.4.1",
++      "resolved": "https://registry.npmjs.org/html2canvas/-/html2canvas-1.4.1.tgz",
++      "integrity": "sha512-fPU6BHNpsyIhr8yyMpTLLxAbkaK8ArIBcmZIRiBLiDhjeqvXolaEmDGmELFuX9I4xDcaKKcJl+TKZLqruBbmWA==",
++      "license": "MIT",
++      "optional": true,
++      "dependencies": {
++        "css-line-break": "^2.1.0",
++        "text-segmentation": "^1.0.3"
++      },
++      "engines": {
++        "node": ">=8.0.0"
++      }
++    },
+     "node_modules/idb": {
+       "version": "8.0.3",
+       "resolved": "https://registry.npmjs.org/idb/-/idb-8.0.3.tgz",
+@@ -5435,6 +5582,12 @@
+         "node": ">=12"
+       }
+     },
++    "node_modules/iobuffer": {
++      "version": "5.4.0",
++      "resolved": "https://registry.npmjs.org/iobuffer/-/iobuffer-5.4.0.tgz",
++      "integrity": "sha512-DRebOWuqDvxunfkNJAlc3IzWIPD5xVxwUNbHr7xKB8E6aLJxIPfNX3CoMJghcFjpv6RWQsrcJbghtEwSPoJqMA==",
++      "license": "MIT"
++    },
+     "node_modules/is-array-buffer": {
+       "version": "3.0.5",
+       "resolved": "https://registry.npmjs.org/is-array-buffer/-/is-array-buffer-3.0.5.tgz",
+@@ -5993,6 +6146,32 @@
+         "node": ">=6"
+       }
+     },
++    "node_modules/jspdf": {
++      "version": "4.2.1",
++      "resolved": "https://registry.npmjs.org/jspdf/-/jspdf-4.2.1.tgz",
++      "integrity": "sha512-YyAXyvnmjTbR4bHQRLzex3CuINCDlQnBqoSYyjJwTP2x9jDLuKDzy7aKUl0hgx3uhcl7xzg32agn5vlie6HIlQ==",
++      "license": "MIT",
++      "dependencies": {
++        "@babel/runtime": "^7.28.6",
++        "fast-png": "^6.2.0",
++        "fflate": "^0.8.1"
++      },
++      "optionalDependencies": {
++        "canvg": "^3.0.11",
++        "core-js": "^3.6.0",
++        "dompurify": "^3.3.1",
++        "html2canvas": "^1.0.0-rc.5"
++      }
++    },
++    "node_modules/jspdf-autotable": {
++      "version": "5.0.9",
++      "resolved": "https://registry.npmjs.org/jspdf-autotable/-/jspdf-autotable-5.0.9.tgz",
++      "integrity": "sha512-wIOG2ggjG6Y7qvqjgFACZZeu+oHxoxrhwCn1lTMxjPhojLVVvu2U2yS2srVCYl0CXe6pqiG/jQMIIS0CFn1ssw==",
++      "license": "MIT",
++      "peerDependencies": {
++        "jspdf": "^2 || ^3 || ^4"
++      }
++    },
+     "node_modules/jsx-ast-utils": {
+       "version": "3.3.5",
+       "resolved": "https://registry.npmjs.org/jsx-ast-utils/-/jsx-ast-utils-3.3.5.tgz",
+@@ -6813,6 +6992,22 @@
+         "node": ">=6"
+       }
+     },
++    "node_modules/pako": {
++      "version": "2.2.0",
++      "resolved": "https://registry.npmjs.org/pako/-/pako-2.2.0.tgz",
++      "integrity": "sha512-zJq6RP/5q+TO2OpFV3FHzlPnFjmkb7Nc99a5SNjJE+uu/PkpChs+NIZSSzbBoD+6kjiISXjfYdwj1ZRQ81dz/w==",
++      "funding": [
++        {
++          "type": "github",
++          "url": "https://github.com/sponsors/puzrin"
++        },
++        {
++          "type": "github",
++          "url": "https://github.com/sponsors/nodeca"
++        }
++      ],
++      "license": "(MIT AND Zlib)"
++    },
+     "node_modules/parent-module": {
+       "version": "1.0.1",
+       "resolved": "https://registry.npmjs.org/parent-module/-/parent-module-1.0.1.tgz",
+@@ -6877,6 +7072,13 @@
+         "node": "20 || >=22"
+       }
+     },
++    "node_modules/performance-now": {
++      "version": "2.1.0",
++      "resolved": "https://registry.npmjs.org/performance-now/-/performance-now-2.1.0.tgz",
++      "integrity": "sha512-7EAHlyLHI56VEIdK57uwHdHKIaAGbnXPiw0yWbarQZOKaKpvUIgW0jWRVLiatnM+XXlSwsanIBH/hzGMJulMow==",
++      "license": "MIT",
++      "optional": true
++    },
+     "node_modules/pg": {
+       "version": "8.23.1",
+       "resolved": "https://registry.npmjs.org/pg/-/pg-8.23.1.tgz",
+@@ -7153,6 +7355,16 @@
+       ],
+       "license": "MIT"
+     },
++    "node_modules/raf": {
++      "version": "3.4.1",
++      "resolved": "https://registry.npmjs.org/raf/-/raf-3.4.1.tgz",
++      "integrity": "sha512-Sq4CW4QhwOHE8ucn6J34MqtZCeWFP2aQSmrlroYgqAV1PjStIhJXxYuTgUIfkEk7zTLjmIjLmU5q+fbD1NnOJA==",
++      "license": "MIT",
++      "optional": true,
++      "dependencies": {
++        "performance-now": "^2.1.0"
++      }
++    },
+     "node_modules/react": {
+       "version": "19.2.8",
+       "resolved": "https://registry.npmjs.org/react/-/react-19.2.8.tgz",
+@@ -7340,6 +7552,13 @@
+         "url": "https://github.com/sponsors/ljharb"
+       }
+     },
++    "node_modules/regenerator-runtime": {
++      "version": "0.13.11",
++      "resolved": "https://registry.npmjs.org/regenerator-runtime/-/regenerator-runtime-0.13.11.tgz",
++      "integrity": "sha512-kY1AZVr2Ra+t+piVaJ4gxaFaReZVH40AKNo7UCX6W+dEwBo/2oZJzqfuN1qLq1oL45o56cPaTXELwrTh8Fpggg==",
++      "license": "MIT",
++      "optional": true
++    },
+     "node_modules/regexp.prototype.flags": {
+       "version": "1.5.4",
+       "resolved": "https://registry.npmjs.org/regexp.prototype.flags/-/regexp.prototype.flags-1.5.4.tgz",
+@@ -7437,6 +7656,16 @@
+         "node": ">=0.10.0"
+       }
+     },
++    "node_modules/rgbcolor": {
++      "version": "1.0.1",
++      "resolved": "https://registry.npmjs.org/rgbcolor/-/rgbcolor-1.0.1.tgz",
++      "integrity": "sha512-9aZLIrhRaD97sgVhtJOW6ckOEh6/GnvQtdVNfdZ6s67+3/XwLS9lBcQYzEEhYVeUowN7pRzMLsyGhK2i/xvWbw==",
++      "license": "MIT OR SEE LICENSE IN FEEL-FREE.md",
++      "optional": true,
++      "engines": {
++        "node": ">= 0.8.15"
++      }
++    },
+     "node_modules/run-parallel": {
+       "version": "1.2.0",
+       "resolved": "https://registry.npmjs.org/run-parallel/-/run-parallel-1.2.0.tgz",
+@@ -7801,6 +8030,16 @@
+       "dev": true,
+       "license": "MIT"
+     },
++    "node_modules/stackblur-canvas": {
++      "version": "2.7.0",
++      "resolved": "https://registry.npmjs.org/stackblur-canvas/-/stackblur-canvas-2.7.0.tgz",
++      "integrity": "sha512-yf7OENo23AGJhBriGx0QivY5JP6Y1HbrrDI6WLt6C5auYZXlQrheoY8hD4ibekFKz1HOfE48Ww8kMWMnJD/zcQ==",
++      "license": "MIT",
++      "optional": true,
++      "engines": {
++        "node": ">=0.1.14"
++      }
++    },
+     "node_modules/stop-iteration-iterator": {
+       "version": "1.1.0",
+       "resolved": "https://registry.npmjs.org/stop-iteration-iterator/-/stop-iteration-iterator-1.1.0.tgz",
+@@ -8033,6 +8272,16 @@
+         "url": "https://github.com/sponsors/ljharb"
+       }
+     },
++    "node_modules/svg-pathdata": {
++      "version": "6.0.3",
++      "resolved": "https://registry.npmjs.org/svg-pathdata/-/svg-pathdata-6.0.3.tgz",
++      "integrity": "sha512-qsjeeq5YjBZ5eMdFuUa4ZosMLxgr5RZ+F+Y1OrDhuOCEInRMA3x74XdBtggJcj9kOeInz0WE+LgCPDkZFlBYJw==",
++      "license": "MIT",
++      "optional": true,
++      "engines": {
++        "node": ">=12.0.0"
++      }
++    },
+     "node_modules/tagged-tag": {
+       "version": "1.0.0",
+       "resolved": "https://registry.npmjs.org/tagged-tag/-/tagged-tag-1.0.0.tgz",
+@@ -8076,6 +8325,16 @@
+         "url": "https://opencollective.com/webpack"
+       }
+     },
++    "node_modules/text-segmentation": {
++      "version": "1.0.3",
++      "resolved": "https://registry.npmjs.org/text-segmentation/-/text-segmentation-1.0.3.tgz",
++      "integrity": "sha512-iOiPUo/BGnZ6+54OsWxZidGCsdU8YbE4PSpdPinp7DeMtUJNJBoJ/ouUSTJjHkh1KntHaltHl/gDs2FC4i5+Nw==",
++      "license": "MIT",
++      "optional": true,
++      "dependencies": {
++        "utrie": "^1.0.2"
++      }
++    },
+     "node_modules/tiny-invariant": {
+       "version": "1.3.3",
+       "resolved": "https://registry.npmjs.org/tiny-invariant/-/tiny-invariant-1.3.3.tgz",
+@@ -8486,6 +8745,16 @@
+         "react": "^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0"
+       }
+     },
++    "node_modules/utrie": {
++      "version": "1.0.2",
++      "resolved": "https://registry.npmjs.org/utrie/-/utrie-1.0.2.tgz",
++      "integrity": "sha512-1MLa5ouZiOmQzUbjbu9VmjLzn1QLXBhwpUa7kdLUQK+KQ5KA9I1vk5U4YHe/X2Ch7PYnJfWuWT+VbuxbGwljhw==",
++      "license": "MIT",
++      "optional": true,
++      "dependencies": {
++        "base64-arraybuffer": "^1.0.2"
++      }
++    },
+     "node_modules/victory-vendor": {
+       "version": "37.3.6",
+       "resolved": "https://registry.npmjs.org/victory-vendor/-/victory-vendor-37.3.6.tgz",
+diff --git a/frontend/package.json b/frontend/package.json
+index 0fc7fad..5dfbc84 100644
+--- a/frontend/package.json
++++ b/frontend/package.json
+@@ -18,6 +18,8 @@
+     "class-variance-authority": "^0.7.1",
+     "clsx": "^2.1.1",
+     "cmdk": "^1.1.1",
++    "jspdf": "^4.2.1",
++    "jspdf-autotable": "^5.0.9",
+     "lucide-react": "^1.51.0",
+     "next": "16.3.8",
+     "pg": "^8.23.1",
+-- 
+2.43.0
+
