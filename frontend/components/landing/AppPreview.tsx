@@ -47,7 +47,7 @@ export default function AppPreview() {
       {/* thermal slip */}
       <div className="absolute -right-4 -bottom-10 hidden w-44 rotate-3 rounded-md bg-white p-3 font-mono text-[9px] leading-relaxed text-slate-800 shadow-2xl lg:block">
         <div className="text-center text-[11px] font-bold">YOUR SHOP</div>
-        <div className="text-center text-slate-500">Hall Road, Lahore</div>
+        <div className="text-center text-slate-500">Sample receipt</div>
         <div className="my-1.5 border-t border-dashed border-slate-400" />
         <div className="flex justify-between"><span>Galaxy A15</span><span>41,500</span></div>
         <div className="text-slate-500">IMEI 3549…8810</div>

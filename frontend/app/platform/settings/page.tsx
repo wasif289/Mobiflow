@@ -205,7 +205,7 @@ function LegalTab({ run, busy, err }: P) {
   const upd = (x: Partial<Legal>) => setPages(pages.map((q, i) => (i === cur ? { ...q, ...x } : q)));
   return (
     <Card title="Legal pages" actions={<a href={`/${pg.slug}`} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">View /{pg.slug} ↗</a>}>
-      <p className="mb-3 text-sm text-muted">Safepay (and the banks behind it) check that your website has Terms, Privacy and Refund pages before switching on live payments. They are public at <code>/terms</code>, <code>/privacy</code> and <code>/refund</code>, linked from the sign-in and sign-up pages.</p>
+      <p className="mb-3 text-sm text-muted">Safepay (and the banks behind it) check that your website has Terms, Privacy, Refund and Delivery pages before switching on live payments. They are public at <code>/terms</code>, <code>/privacy</code>, <code>/refund</code> and <code>/delivery</code>, linked from the sign-in and sign-up pages.</p>
       <div className="mb-3 flex flex-wrap gap-1">{pages.map((q, i) => (
         <button key={q.slug} onClick={() => setCur(i)} className={`rounded-lg px-3 py-1.5 text-sm ${i === cur ? 'bg-primary text-white' : 'border border-border hover:bg-bg'}`}>{q.title}{!q.body && ' (empty)'}</button>))}</div>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(() => api(`/platform/legal/${pg.slug}`, json('PUT', { title: pg.title, body: pg.body })).then(() => undefined), `${pg.title} saved.`); }}>
