@@ -204,7 +204,9 @@ export default function Landing({ site, abroad = false }: { site: Site; abroad?:
             <Link href="/login" className="hover:text-white">Log in</Link>
             <Link href="/terms" className="hover:text-white">Terms</Link>
             <Link href="/privacy" className="hover:text-white">Privacy</Link>
-            <Link href="/refund" className="hover:text-white">Refund policy</Link>
+            <Link href="/refund" className="hover:text-white">Refunds &amp; cancellation</Link>
+            <Link href="/delivery" className="hover:text-white">Delivery</Link>
+            <Link href="/contact" className="hover:text-white">Contact</Link>
           </nav>
         </div>
         <p className="mx-auto mt-8 max-w-6xl text-xs text-slate-600">© {year} {site.company_name || name}. All rights reserved.</p>

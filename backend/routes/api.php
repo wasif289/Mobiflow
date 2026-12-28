@@ -24,7 +24,7 @@ Route::prefix('v1')->group(function () use ($can) {
     // Public: product name, support contacts, legal pages (no sign-in).
     Route::get('public/site', [PublicController::class, 'site']);
     Route::get('public/countries', [PublicController::class, 'countries']);
-    Route::get('public/legal/{slug}', [PublicController::class, 'legal'])->whereIn('slug', ['terms', 'privacy', 'refund']);
+    Route::get('public/legal/{slug}', [PublicController::class, 'legal'])->whereIn('slug', ['terms', 'privacy', 'refund', 'delivery']);
 
     Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:5,1'); // email/username + password, no shop code
     Route::post('auth/forgot-password', [\App\Modules\Identity\Presentation\PasswordResetController::class, 'send'])->middleware('throttle:password-reset');
@@ -171,7 +171,7 @@ Route::prefix('v1/platform')->group(function () {
             Route::put('mail-settings', [SettingsController::class, 'saveMail'])->middleware('throttle:10,1');
             Route::post('mail-settings/test', [SettingsController::class, 'testMail'])->middleware('throttle:5,1');
             Route::get('legal', [SettingsController::class, 'legal']);
-            Route::put('legal/{slug}', [SettingsController::class, 'saveLegal'])->whereIn('slug', ['terms', 'privacy', 'refund']);
+            Route::put('legal/{slug}', [SettingsController::class, 'saveLegal'])->whereIn('slug', ['terms', 'privacy', 'refund', 'delivery']);
 
             Route::get('admins', [AdminTeamController::class, 'index']);
             Route::post('admins', [AdminTeamController::class, 'store']);

@@ -144,7 +144,8 @@ it('keeps the Safepay and email secrets in the panel without ever sending them b
     platform($token, 'PUT', '/mail-settings', ['enabled' => true, 'host' => 'smtp.example.com', 'port' => 587, 'username' => 'me', 'password' => 'mail-pass', 'encryption' => 'tls', 'from_address' => 'no-reply@example.com'])
         ->assertOk()->assertJsonPath('has_password', true)->assertJsonMissingPath('password');
 
-    platform($token, 'GET', '/legal')->assertOk()->assertJsonCount(3);
+    platform($token, 'GET', '/legal')->assertOk()->assertJsonCount(4);
+    test()->flushHeaders()->getJson('/api/v1/public/legal/delivery')->assertOk()->assertJsonPath('title', 'Service Delivery Policy');
     platform($token, 'PUT', '/legal/refund', ['title' => 'Refund Policy', 'body' => 'Refunds within 7 days.'])->assertOk();
     test()->flushHeaders()->getJson('/api/v1/public/legal/refund')->assertOk()->assertJsonPath('body', 'Refunds within 7 days.');
 });

@@ -159,7 +159,7 @@ final class SettingsController
 
     public function legal(): JsonResponse
     {
-        return response()->json(DB::table('legal_pages')->orderByRaw("array_position(array['terms','privacy','refund'], slug)")->get());
+        return response()->json(DB::table('legal_pages')->orderByRaw("array_position(array['terms','privacy','refund','delivery'], slug)")->get());
     }
 
     public function saveLegal(Request $r, string $slug): JsonResponse
