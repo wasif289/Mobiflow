@@ -1,3 +1,5 @@
+import { connection } from 'next/server';
+
 /** Website data, read on the server from the backend's public endpoint. Falls back to defaults if the API is down. */
 export type SitePlan = { code: string; name: string; currency: string; monthly: number; yearly: number | null; monthly_usd: number | null; yearly_usd: number | null; max_branches: number | null; max_users: number | null };
 export type Site = {
@@ -15,8 +17,10 @@ export const FALLBACK: Site = {
 };
 
 export async function getSite(): Promise<Site> {
+  // Only on a visit, never during `next build`: a sleeping backend would stop the build, or be saved as empty contact details.
+  await connection();
   try {
-    const r = await fetch(`${API}/public/site`, { headers: { Accept: 'application/json' }, next: { revalidate: 60 } });
+    const r = await fetch(`${API}/public/site`, { headers: { Accept: 'application/json' }, next: { revalidate: 60 }, signal: AbortSignal.timeout(10_000) });
     if (!r.ok) return FALLBACK;
     const s = (await r.json()) as Partial<Site>;
     return { ...FALLBACK, ...s, plans: s.plans ?? [], headline: s.headline ?? '', subheadline: s.subheadline ?? '' };
